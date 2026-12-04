@@ -104,34 +104,29 @@
             </button>
           </div>
         </div>
+      </div>
 
         <!-- Rest Countdown Timer (Default 1:30, with 2m, 3m options + Auto-Rest Toggle) -->
-        <div id="timer-card" class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 shadow-lg transition-all">
-          <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+        <div id="timer-card" class="sticky z-20 rounded-2xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 shadow-lg shadow-black/60 transition-all" style="top: 64px">
+          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
             <div class="flex items-center gap-2">
               <i data-lucide="timer" class="w-4 h-4 text-orange-400"></i>
               <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">組間休息倒數</span>
               <button id="btn-autorest-toggle" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-orange-500/15 border-orange-500/40 text-orange-300">
                 勾選自動計時：開
               </button>
-            </div>
-            <div class="flex items-center gap-1">
-              <button type="button" data-preset="60" class="preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">1分</button>
-              <button type="button" data-preset="90" class="preset-btn px-2 py-1 text-xs rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 font-semibold transition">1分半</button>
-              <button type="button" data-preset="120" class="preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">2分</button>
-              <button type="button" data-preset="180" class="preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">3分</button>
+              <span id="timer-status-text" class="text-xs text-zinc-400">準備就緒</span>
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-3 my-2">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
             <div class="flex items-baseline gap-2">
-              <span id="timer-display" class="text-4xl font-extrabold tabular-nums tracking-tight text-white">01:30</span>
-              <span id="timer-status-text" class="text-xs text-zinc-400">準備就緒</span>
+              <span id="timer-display" class="text-3xl font-extrabold tabular-nums tracking-tight text-white">01:30</span>
             </div>
             <div class="flex items-center gap-1.5">
               <button id="btn-timer-minus" type="button" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center justify-center transition">-15s</button>
               <button id="btn-timer-plus" type="button" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center justify-center transition">+15s</button>
-              <button id="btn-timer-toggle" type="button" class="px-4 h-9 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition">
+              <button id="btn-timer-toggle" type="button" class="px-3 h-9 whitespace-nowrap rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition">
                 <i data-lucide="play" class="w-4 h-4"></i>
                 <span>開始</span>
               </button>
@@ -145,7 +140,6 @@
             <div id="timer-progress" class="h-full bg-orange-500 transition-all duration-300" style="width: 100%"></div>
           </div>
         </div>
-      </div>
 
       <!-- Date & Completion Summary Card -->
       <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
@@ -1203,13 +1197,13 @@
           status.textContent = '休息倒數中...';
           status.className = 'text-xs text-orange-400 font-medium';
           toggleBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>暫停</span>`;
-          toggleBtn.className = 'px-4 h-9 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition';
+          toggleBtn.className = 'px-3 h-9 whitespace-nowrap rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition';
         } else {
           card.classList.remove('timer-running', 'border-orange-500/50');
           status.textContent = timerRemaining === 0 ? '休息結束！' : '準備就緒';
           status.className = timerRemaining === 0 ? 'text-xs text-rose-400 font-bold' : 'text-xs text-zinc-400';
           toggleBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>開始</span>`;
-          toggleBtn.className = 'px-4 h-9 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition';
+          toggleBtn.className = 'px-3 h-9 whitespace-nowrap rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition';
         }
         lucide.createIcons();
       }
@@ -2187,20 +2181,6 @@
         });
         document.getElementById('btn-sw-reset').addEventListener('click', resetStopwatch);
 
-        document.querySelectorAll('.preset-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const sec = Number(btn.dataset.preset);
-            document.querySelectorAll('.preset-btn').forEach(b => {
-              b.className = 'preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition';
-            });
-            btn.className = 'preset-btn px-2 py-1 text-xs rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 font-semibold transition';
-            pauseTimer();
-            timerTotal = sec;
-            timerRemaining = sec;
-            renderTimer();
-          });
-        });
-
         document.getElementById('btn-timer-minus').addEventListener('click', () => {
           timerRemaining = Math.max(0, timerRemaining - 15);
           if (timerRunning) timerEndAt = Date.now() + timerRemaining * 1000;
@@ -2700,6 +2680,12 @@
       maybeAutoFillToday();
       bindEvents();
       bindTemplateEditor();
+      const header = document.querySelector('header');
+      const placeTimer = () => {
+        document.getElementById('timer-card').style.top = (header.offsetHeight + 4) + 'px';
+      };
+      if (window.ResizeObserver) new ResizeObserver(placeTimer).observe(header);
+      placeTimer();
       syncGlobalUnitButtons();
       syncAutoRestButton();
       renderTimer();
