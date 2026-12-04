@@ -233,6 +233,17 @@
     <!-- VIEW 2: PROGRESS & PR CHART -->
     <section id="view-progress" class="hidden space-y-4">
       <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">每週統計</h2>
+        <div class="flex items-center justify-between text-xs">
+          <button id="btn-week-prev" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200">‹ 上週</button>
+          <span id="week-label" class="font-semibold text-zinc-200 tabular-nums"></span>
+          <button id="btn-week-next" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 disabled:opacity-30">下週 ›</button>
+        </div>
+        <div id="week-stats"></div>
+        <p class="text-[10px] text-zinc-500">只計打勾的組；組數不含熱身。括號為與前一週的差異。</p>
+      </div>
+
+      <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-bold text-white flex items-center gap-2">
             <i data-lucide="trending-up" class="w-4 h-4 text-orange-400"></i>
@@ -926,11 +937,11 @@
           const log = state.logs[d];
           if (!log || !log.exercises) return;
           log.exercises.forEach(e => {
-            if (e.name !== exName) return;
+            if (e.name !== exName || !(e.setRows || []).some(r => r.done)) return;
             hasHistory = true;
             const factor = e.unit === 'lb' ? 0.453592 : 1;
             (e.setRows || []).forEach(r => {
-              if (r.type === 'warmup') return;
+              if (!r.done || r.type === 'warmup') return;
               const wKg = (Number(r.weight) || 0) * factor;
               if (wKg > maxKg) maxKg = wKg;
             });
@@ -1576,7 +1587,72 @@
         renderWorkoutList();
       }
 
+      let weekOffset = 0;
+
+      function weekStart(offset) {
+        const today = getTodayStr();
+        const [y, m, d] = today.split('-').map(Number);
+        const sinceMonday = (new Date(y, m - 1, d).getDay() + 6) % 7;
+        return shiftDateStr(today, offset * 7 - sinceMonday);
+      }
+
+      function weekTotals(start) {
+        const parts = {};
+        BODY_PARTS.forEach(p => { parts[p.id] = { sets: 0, volume: 0 }; });
+        let days = 0;
+        for (let i = 0; i < 7; i++) {
+          const log = state.logs[shiftDateStr(start, i)];
+          let trained = false;
+          ((log && log.exercises) || []).forEach(e => {
+            const unit = e.unit === 'lb' ? 'lb' : 'kg';
+            const factor = unit === state.unit ? 1 : (state.unit === 'kg' ? 0.453592 : 2.20462);
+            (e.setRows || []).forEach(r => {
+              if (!r.done) return;
+              trained = true;
+              const t = parts[normalizeBodyPart(e.bodyPart)];
+              if (r.type !== 'warmup') t.sets++;
+              t.volume += (Number(r.weight) || 0) * factor * (Number(r.reps) || 0);
+            });
+          });
+          if (trained) days++;
+        }
+        return { parts, days };
+      }
+
+      function renderWeekStats() {
+        const start = weekStart(weekOffset);
+        const cur = weekTotals(start);
+        const prev = weekTotals(shiftDateStr(start, -7));
+        const sum = (w, key) => Object.values(w.parts).reduce((n, p) => n + p[key], 0);
+        const diff = (a, b) => {
+          const d = Math.round(a) - Math.round(b);
+          return d === 0 ? '' : `<span class="${d > 0 ? 'text-lime-400' : 'text-rose-400'}"> (${d > 0 ? '+' : ''}${d.toLocaleString()})</span>`;
+        };
+        document.getElementById('week-label').textContent = `${start.slice(5)} ～ ${shiftDateStr(start, 6).slice(5)}`;
+        document.getElementById('btn-week-next').disabled = weekOffset >= 0;
+        const maxSets = Math.max(1, ...Object.values(cur.parts).map(p => p.sets));
+        document.getElementById('week-stats').innerHTML = `
+          <div class="text-xs text-zinc-300 mb-2 leading-relaxed">
+            訓練 <b class="text-white">${cur.days}</b> 天${diff(cur.days, prev.days)}・
+            <b class="text-white">${sum(cur, 'sets')}</b> 組${diff(sum(cur, 'sets'), sum(prev, 'sets'))}・
+            <b class="text-white">${Math.round(sum(cur, 'volume')).toLocaleString()}</b> ${state.unit}${diff(sum(cur, 'volume'), sum(prev, 'volume'))}
+          </div>
+          ${BODY_PARTS.map(p => {
+            const c = cur.parts[p.id];
+            const b = prev.parts[p.id];
+            return `
+              <div class="py-1.5 border-t border-zinc-800">
+                <div class="flex justify-between gap-2 text-xs text-zinc-300">
+                  <span class="font-bold">${p.label}</span>
+                  <span class="tabular-nums">${c.sets} 組${diff(c.sets, b.sets)}・${Math.round(c.volume).toLocaleString()} ${state.unit}${diff(c.volume, b.volume)}</span>
+                </div>
+                <div class="mt-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-orange-500" style="width:${(c.sets / maxSets) * 100}%"></div></div>
+              </div>`;
+          }).join('')}`;
+      }
+
       function renderProgressView() {
+        renderWeekStats();
         const selectEl = document.getElementById('progress-ex-select');
         const namesSet = new Set(Object.keys(state.defaults));
         Object.values(state.logs).forEach(log => {
@@ -1636,7 +1712,7 @@
         dates.forEach(d => {
           const log = state.logs[d];
           if (!log || !log.exercises) return;
-          const matches = log.exercises.filter(e => e.name === exName);
+          const matches = log.exercises.filter(e => e.name === exName && (e.setRows || []).some(r => r.done));
           if (matches.length === 0) return;
 
           let dayMaxW = 0;
@@ -1646,6 +1722,7 @@
             const exUnit = ex.unit === 'lb' ? 'lb' : 'kg';
             const factor = exUnit === state.unit ? 1 : (state.unit === 'kg' ? 0.453592 : 2.20462);
             (ex.setRows || []).forEach(r => {
+              if (!r.done) return;
               const wConv = (Number(r.weight) || 0) * factor;
               dayVol += wConv * (Number(r.reps) || 0);
               if (r.type === 'warmup') return;
@@ -2196,6 +2273,7 @@
           saveState();
           syncGlobalUnitButtons();
           renderWorkoutList();
+          if (!document.getElementById('view-progress').classList.contains('hidden')) renderProgressView();
           showToast('預設重量單位已切換為 公斤 (kg)');
         });
         document.getElementById('btn-unit-lb').addEventListener('click', () => {
@@ -2203,6 +2281,7 @@
           saveState();
           syncGlobalUnitButtons();
           renderWorkoutList();
+          if (!document.getElementById('view-progress').classList.contains('hidden')) renderProgressView();
           showToast('預設重量單位已切換為 英磅 (lb)');
         });
         document.getElementById('btn-modal-unit-kg').addEventListener('click', () => {
@@ -2726,6 +2805,8 @@
         }
       });
       window.addEventListener('online', syncNow);
+      document.getElementById('btn-week-prev').addEventListener('click', () => { weekOffset--; renderWeekStats(); });
+      document.getElementById('btn-week-next').addEventListener('click', () => { if (weekOffset < 0) { weekOffset++; renderWeekStats(); } });
       document.addEventListener('visibilitychange', updateWakeLock);
       const awakeBox = document.getElementById('input-keep-awake');
       awakeBox.checked = keepAwake;
