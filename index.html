@@ -210,6 +210,7 @@
             <i data-lucide="list-checks" class="w-4 h-4 text-orange-400"></i>
             <span>訓練動作清單</span>
           </h2>
+          <button id="btn-collapse-all" type="button" class="hidden mr-auto text-[11px] px-2 py-1 rounded-lg border border-zinc-700 text-zinc-400">全部收合</button>
           <div class="flex items-center gap-1.5">
             <button id="btn-open-template-modal" type="button" class="text-xs px-2.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium flex items-center gap-1 transition">
               <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-400"></i>
@@ -648,6 +649,7 @@
       let modalUnit = 'kg';
       let modalRestSec = 90;
       let tplDraft = null;
+      const collapsedEx = new Set();
       let modalSetRows = [
         { weight: 20, reps: 10 },
         { weight: 20, reps: 10 },
@@ -1363,6 +1365,9 @@
         const exercises = dayLog.exercises || [];
 
         const totalEx = exercises.length;
+        const allBtn = document.getElementById('btn-collapse-all');
+        allBtn.classList.toggle('hidden', totalEx === 0);
+        allBtn.textContent = exercises.every(e => collapsedEx.has(e.id)) ? '全部展開' : '全部收合';
         const doneEx = exercises.filter(e => e.completed).length;
         const pct = totalEx > 0 ? Math.round((doneEx / totalEx) * 100) : 0;
         const totalVol = exercises.reduce((sum, e) => {
@@ -1496,6 +1501,7 @@
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" data-action="toggle-collapse" data-id="${ex.id}" aria-expanded="${!collapsedEx.has(ex.id)}" title="收合/展開" class="w-8 h-8 rounded-lg bg-zinc-800 text-orange-300 text-sm font-bold">${collapsedEx.has(ex.id) ? '▶' : '▼'}</button>
                 <span class="text-[11px] px-2.5 py-0.5 rounded-lg border font-bold ${badgeCls}">${partObj.label}</span>
                 <h3 class="text-base font-bold text-white ${ex.completed ? 'line-through decoration-orange-500/60 text-zinc-300' : ''}">${escapeHtml(ex.name)}</h3>
                 <button type="button" data-action="toggle-ex-unit" data-id="${ex.id}" title="切換公斤/英磅" class="text-[11px] px-2 py-0.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 font-bold transition">${exUnit === 'kg' ? '公斤 kg' : '英磅 lb'}</button>
@@ -1519,6 +1525,7 @@
               </div>
             </div>
 
+            <div class="space-y-3 ${collapsedEx.has(ex.id) ? 'hidden' : ''}">
             <!-- 1RM & Progressive Overload Banner -->
             <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
               <span class="px-2 py-0.5 rounded-md bg-zinc-800/90 border border-zinc-700/80 text-zinc-300 font-semibold">
@@ -1562,6 +1569,7 @@
                 <i data-lucide="timer" class="w-3.5 h-3.5"></i>
                 <span>開始休息計時</span>
               </button>
+            </div>
             </div>
           `;
           listEl.appendChild(card);
@@ -2501,6 +2509,11 @@
           const ex = dayLog.exercises.find(item => item.id === id);
 
           if (!ex) return;
+          if (action === 'toggle-collapse') {
+            if (!collapsedEx.delete(id)) collapsedEx.add(id);
+            renderWorkoutList();
+            return;
+          }
           if (action === 'rest-timer') {
             startTimer(ex.restSec || 90);
             return;
@@ -2837,6 +2850,12 @@
         }
       });
       window.addEventListener('online', syncNow);
+      document.getElementById('btn-collapse-all').addEventListener('click', () => {
+        const list = (state.logs[currentDate] || { exercises: [] }).exercises;
+        const expand = list.every(e => collapsedEx.has(e.id));
+        list.forEach(e => expand ? collapsedEx.delete(e.id) : collapsedEx.add(e.id));
+        renderWorkoutList();
+      });
       document.getElementById('btn-week-prev').addEventListener('click', () => { weekOffset--; renderWeekStats(); });
       document.getElementById('btn-week-next').addEventListener('click', () => { if (weekOffset < 0) { weekOffset++; renderWeekStats(); } });
       document.addEventListener('visibilitychange', updateWakeLock);
