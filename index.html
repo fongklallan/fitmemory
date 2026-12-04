@@ -358,7 +358,7 @@
 
       <!-- Quick Exercise Presets -->
       <div>
-        <label class="block text-xs font-medium text-zinc-400 mb-1.5">快速選擇常見動作（或下方自行輸入）</label>
+        <label class="block text-xs font-medium text-zinc-400 mb-1.5">我加入過的動作（或下方自行輸入）</label>
         <div id="modal-exercise-presets" class="flex flex-wrap gap-1.5"></div>
       </div>
 
@@ -435,7 +435,7 @@
 
       <!-- Saved Templates List -->
       <div class="space-y-2">
-        <div class="text-xs font-medium text-zinc-400">已儲存的課表模板（點擊一鍵套用到今天）</div>
+        <div class="text-xs font-medium text-zinc-400">已儲存的課表模板（加到目前動作的後面，重複的動作會略過）</div>
         <div id="template-list" class="space-y-2"></div>
       </div>
     </div>
@@ -535,14 +535,6 @@
         { id: 'core', label: '核心', sub: '腹肌・下背穩定' },
         { id: 'cardio', label: '有氧', sub: '心肺・燃脂耐力' }
       ];
-
-      const PRESET_EXERCISES = {
-        push: ['槓鈴臥推', '器械上胸推', '啞鈴肩推', '器械側平舉', '繩索三頭下壓', '機械夾胸'],
-        pull: ['直臂下壓', '引體向上', '滑輪下拉', '槓鈴划船', '坐姿划船', '啞鈴二頭彎舉'],
-        legs: ['槓鈴深蹲', '羅馬尼亞硬舉', '腿推舉', '腿屈伸', '保加利亞分腿蹲', '站姿提踵'],
-        core: ['棒式撐體', '懸垂舉腿', '捲腹', '健腹輪', '俄羅斯轉體'],
-        cardio: ['跑步機', '飛輪', '划船機', '登階機', '橢圓機']
-      };
 
       const PART_BADGE_CLASSES = {
         push: 'bg-rose-500/20 text-rose-300 border-rose-500/45',
@@ -1954,7 +1946,7 @@
               <div class="text-[11px] text-zinc-400 truncate mt-0.5">${(tpl.exercises || []).length} 個動作：${escapeHtml(exNames)}</div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-apply-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold transition">套用</button>
+              <button type="button" data-apply-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold transition">加到後面</button>
               <button type="button" data-edit-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 text-xs font-semibold">編輯</button>
               <button type="button" data-del-tpl="${tpl.id}" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -1995,10 +1987,24 @@
         });
       }
 
+      // 只列出自己加入過的動作（記憶、歷史紀錄、模板）
+      function knownExercises() {
+        const map = new Map();
+        const add = e => { if (e && e.name) map.set(e.name, normalizeBodyPart(e.bodyPart)); };
+        (state.templates || []).forEach(t => (t.exercises || []).forEach(add));
+        Object.keys(state.logs).sort().forEach(d => (state.logs[d].exercises || []).forEach(add));
+        Object.values(state.defaults).forEach(add);
+        return map;
+      }
+
       function renderModalPresets() {
         const container = document.getElementById('modal-exercise-presets');
         container.innerHTML = '';
-        const list = PRESET_EXERCISES[modalBodyPart] || [];
+        const list = Array.from(knownExercises()).filter(([, part]) => part === modalBodyPart).map(([name]) => name);
+        if (list.length === 0) {
+          container.innerHTML = '<span class="text-xs text-zinc-500">這個部位還沒有加入過動作，請在下方輸入名稱。</span>';
+          return;
+        }
         list.forEach(name => {
           const hasMemory = Boolean(state.defaults[name]);
           const btn = document.createElement('button');
@@ -2146,7 +2152,7 @@
         document.getElementById('tpl-edit-name').value = tpl.name;
         document.getElementById('tpl-add-name').value = '';
         document.getElementById('tpl-add-part').innerHTML = BODY_PARTS.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
-        const names = new Set([...Object.keys(state.defaults), ...Object.values(PRESET_EXERCISES).flat()]);
+        const names = knownExercises().keys();
         document.getElementById('tpl-add-names').innerHTML = Array.from(names).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
         renderTemplateEditor();
         document.getElementById('tpl-edit-modal').classList.remove('hidden');
