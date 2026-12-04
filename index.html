@@ -433,9 +433,11 @@
         </div>
       </div>
 
+      <button id="btn-new-template" type="button" class="w-full py-2.5 rounded-xl border border-dashed border-orange-500/50 text-orange-300 text-xs font-bold">＋ 建立空白模板</button>
+
       <!-- Saved Templates List -->
       <div class="space-y-2">
-        <div class="text-xs font-medium text-zinc-400">已儲存的課表模板（加到目前動作的後面，重複的動作會略過）</div>
+        <div class="text-xs font-medium text-zinc-400">套用＝取代目前清單（已打勾或輸入過的動作會保留）；加到後面＝接在現有動作之後</div>
         <div id="template-list" class="space-y-2"></div>
       </div>
     </div>
@@ -444,8 +446,8 @@
   <!-- MODAL: Edit Template -->
   <div id="tpl-edit-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
-      <h3 class="text-base font-bold text-white">編輯模板</h3>
-      <input id="tpl-edit-name" type="text" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" />
+      <h3 id="tpl-edit-title" class="text-base font-bold text-white">編輯模板</h3>
+      <input id="tpl-edit-name" type="text" placeholder="模板名稱，例如：核心 A" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" />
       <div id="tpl-edit-list" class="space-y-3"></div>
       <div class="flex gap-2">
         <select id="tpl-add-part" class="bg-zinc-800 border border-zinc-700 rounded-xl px-2 text-xs text-white"></select>
@@ -1939,14 +1941,15 @@
         state.templates.forEach(tpl => {
           const exNames = (tpl.exercises || []).map(e => e.name).join('、');
           const item = document.createElement('div');
-          item.className = 'rounded-xl bg-zinc-800/70 border border-zinc-700/80 p-3 flex items-center justify-between gap-2';
+          item.className = 'rounded-xl bg-zinc-800/70 border border-zinc-700/80 p-3 space-y-2';
           item.innerHTML = `
             <div class="min-w-0">
               <div class="text-sm font-bold text-white truncate">${escapeHtml(tpl.name)}</div>
               <div class="text-[11px] text-zinc-400 truncate mt-0.5">${(tpl.exercises || []).length} 個動作：${escapeHtml(exNames)}</div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-apply-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold transition">加到後面</button>
+              <button type="button" data-replace-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-orange-500 text-zinc-950 text-xs font-bold">套用</button>
+              <button type="button" data-apply-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg border border-orange-500/50 text-orange-300 text-xs font-bold">加到後面</button>
               <button type="button" data-edit-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 text-xs font-semibold">編輯</button>
               <button type="button" data-del-tpl="${tpl.id}" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -2144,12 +2147,13 @@
       }
 
       function openTemplateEditor(id) {
-        const tpl = state.templates.find(t => t.id === id);
+        const tpl = id ? state.templates.find(t => t.id === id) : { name: '', exercises: [] };
         if (!tpl) return;
         const exercises = (tpl.exercises || []).map(effectiveExercise);
         exercises.forEach(e => { e.original = JSON.stringify(e); });
         tplDraft = { id, exercises };
         document.getElementById('tpl-edit-name').value = tpl.name;
+        document.getElementById('tpl-edit-title').textContent = id ? '編輯模板' : '建立空白模板';
         document.getElementById('tpl-add-name').value = '';
         document.getElementById('tpl-add-part').innerHTML = BODY_PARTS.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
         const names = knownExercises().keys();
@@ -2225,17 +2229,23 @@
           const bodyPart = known ? known.bodyPart : document.getElementById('tpl-add-part').value;
           const w = state.unit === 'lb' ? 45 : 20;
           const e = effectiveExercise({ name, bodyPart, unit: state.unit, setRows: [1, 2, 3].map(() => ({ weight: w, reps: 10 })) });
+          if (known) e.original = JSON.stringify(e);
           tplDraft.exercises.push(e);
           document.getElementById('tpl-add-name').value = '';
           renderTemplateEditor();
         });
         document.getElementById('btn-tpl-cancel').addEventListener('click', close);
+        document.getElementById('btn-new-template').addEventListener('click', () => openTemplateEditor(null));
         document.getElementById('btn-tpl-save').addEventListener('click', () => {
-          const tpl = state.templates.find(t => t.id === tplDraft.id);
+          let tpl = state.templates.find(t => t.id === tplDraft.id);
           const name = document.getElementById('tpl-edit-name').value.trim();
-          if (!tpl || !name || tplDraft.exercises.length === 0) {
+          if ((tplDraft.id && !tpl) || !name || tplDraft.exercises.length === 0) {
             showToast('模板需要名稱和至少一個動作', 'error');
             return;
+          }
+          if (!tpl) {
+            tpl = { id: 'tpl_' + Date.now().toString(36) };
+            state.templates.unshift(tpl);
           }
           tpl.name = name;
           tpl.exercises = tplDraft.exercises.map(({ original, ...e }) => {
@@ -2696,6 +2706,22 @@
             } else {
               showToast('今日清單已包含此模板所有動作');
             }
+            return;
+          }
+          const replaceBtn = e.target.closest('button[data-replace-tpl]');
+          if (replaceBtn) {
+            const tpl = state.templates.find(t => t.id === replaceBtn.dataset.replaceTpl);
+            if (!tpl) return;
+            const dayLog = ensureDayLog(currentDate);
+            const kept = dayLog.exercises.filter(ex => ex.setRows.some(r => r.done || r.wEdited || r.rEdited));
+            const keptNames = new Set(kept.map(ex => ex.name));
+            const toAdd = (tpl.exercises || []).filter(ex => !keptNames.has(ex.name));
+            dayLog.exercises = [...kept, ...cloneExercisesFromSource(toAdd)];
+            dayLog.bodyParts = Array.from(new Set(dayLog.exercises.map(ex => ex.bodyPart)));
+            saveState();
+            renderWorkoutView();
+            document.getElementById('template-modal').classList.add('hidden');
+            showToast(`已套用「${tpl.name}」${kept.length ? `，保留 ${kept.length} 個有紀錄的動作` : ''}`);
             return;
           }
           const editBtn = e.target.closest('button[data-edit-tpl]');
