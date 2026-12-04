@@ -8,6 +8,7 @@
   <link rel="icon" href="icon-192.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="theme-color" content="#09090b" />
+  <meta name="color-scheme" content="dark" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="FitMemory" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -17,6 +18,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
   <style>
+    :root { color-scheme: dark; }
+    html, body { overscroll-behavior-y: contain; }
+    button, input, select { touch-action: manipulation; }
     body {
       font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-tap-highlight-color: transparent;
@@ -474,6 +478,11 @@
                 勾選自動計時：開
               </button>
       </div>
+
+      <label class="flex items-center justify-between text-xs text-zinc-300">
+        <span>計時中保持螢幕開啟</span>
+        <input id="input-keep-awake" type="checkbox" class="w-5 h-5 accent-orange-500" />
+      </label>
 
       <div class="space-y-2.5">
         <button id="btn-export-json" type="button" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-white flex items-center justify-center gap-2 transition">
@@ -1085,7 +1094,28 @@
         return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
       }
 
+      const AWAKE_KEY = 'fitmemory_keep_awake';
+      let wakeLock = null;
+      let wakePending = false;
+      let keepAwake = true;
+      try { keepAwake = localStorage.getItem(AWAKE_KEY) !== 'off'; } catch (e) {}
+
+      async function updateWakeLock() {
+        if (!('wakeLock' in navigator) || wakePending) return;
+        const want = () => keepAwake && (swRunning || timerRunning) && document.visibilityState === 'visible';
+        wakePending = true;
+        try {
+          if (want() && (!wakeLock || wakeLock.released)) wakeLock = await navigator.wakeLock.request('screen');
+          if (!want() && wakeLock) {
+            await wakeLock.release();
+            wakeLock = null;
+          }
+        } catch (e) {}
+        wakePending = false;
+      }
+
       function renderStopwatch() {
+        updateWakeLock();
         const disp = document.getElementById('stopwatch-display');
         const btn = document.getElementById('btn-sw-toggle');
         if (!disp || !btn) return;
@@ -1195,6 +1225,7 @@
       }
 
       function renderTimer() {
+        updateWakeLock();
         const display = document.getElementById('timer-display');
         const progress = document.getElementById('timer-progress');
         const status = document.getElementById('timer-status-text');
@@ -1420,7 +1451,7 @@
                   ${beatTarget || targetHint}
                 </div>
                 <div class="bg-zinc-900/80 rounded-lg px-1 py-1 border border-zinc-700/60 flex items-center gap-0.5">
-                  <input type="number" step="0.5" min="0" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" value="${row.done || row.wEdited ? row.weight : ''}" placeholder="${row.weight}"
+                  <input type="number" step="0.5" min="0" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" inputmode="decimal" data-field="weight" value="${row.done || row.wEdited ? row.weight : ''}" placeholder="${row.weight}"
                     class="w-full min-w-0 bg-transparent placeholder-zinc-500 text-sm font-bold text-white text-center focus:outline-none" />
                   <span class="text-[10px] text-zinc-400 shrink-0">${exUnit}</span>
                   <div class="flex flex-col shrink-0 ml-0.5">
@@ -1429,7 +1460,7 @@
                   </div>
                 </div>
                 <div class="bg-zinc-900/80 rounded-lg px-1 py-1 border border-zinc-700/60 flex items-center gap-0.5">
-                  <input type="number" min="1" max="100" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" value="${row.done || row.rEdited ? row.reps : ''}" placeholder="${row.reps}"
+                  <input type="number" min="1" max="100" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" inputmode="numeric" data-field="reps" value="${row.done || row.rEdited ? row.reps : ''}" placeholder="${row.reps}"
                     class="w-full min-w-0 bg-transparent placeholder-zinc-500 text-sm font-bold text-white text-center focus:outline-none" />
                   <span class="text-[10px] text-zinc-400 shrink-0">下</span>
                   <div class="flex flex-col shrink-0 ml-0.5">
@@ -1916,7 +1947,7 @@
           rowEl.innerHTML = `
             <button type="button" data-modal-type="${idx}" class="px-1.5 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300 text-center">${lbl}</button>
             <div class="bg-zinc-900 rounded-lg px-1.5 py-1 border border-zinc-700 flex items-center gap-0.5">
-              <input type="number" step="0.5" min="0" data-modal-idx="${idx}" data-modal-field="weight" value="${row.weight}"
+              <input type="number" step="0.5" min="0" data-modal-idx="${idx}" inputmode="decimal" data-modal-field="weight" value="${row.weight}"
                 class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
               <span class="text-[10px] text-zinc-400 shrink-0">${modalUnit}</span>
               <div class="flex flex-col shrink-0 ml-0.5">
@@ -1925,7 +1956,7 @@
               </div>
             </div>
             <div class="bg-zinc-900 rounded-lg px-1.5 py-1 border border-zinc-700 flex items-center gap-0.5">
-              <input type="number" min="1" max="100" data-modal-idx="${idx}" data-modal-field="reps" value="${row.reps}"
+              <input type="number" min="1" max="100" data-modal-idx="${idx}" inputmode="numeric" data-modal-field="reps" value="${row.reps}"
                 class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
               <span class="text-[10px] text-zinc-400 shrink-0">下</span>
               <div class="flex flex-col shrink-0 ml-0.5">
@@ -2066,9 +2097,9 @@
             ${e.setRows.map((r, j) => `
               <div class="flex items-center gap-1.5 text-xs text-zinc-400">
                 <span class="w-8 shrink-0">${j + 1}組</span>
-                <input type="number" step="0.5" min="0" data-f="weight" data-i="${i}" data-j="${j}" value="${r.weight}" class="${input}" />
+                <input type="number" step="0.5" min="0" inputmode="decimal" data-f="weight" data-i="${i}" data-j="${j}" value="${r.weight}" class="${input}" />
                 <span>${e.unit}</span>
-                <input type="number" min="1" data-f="reps" data-i="${i}" data-j="${j}" value="${r.reps}" class="${input}" />
+                <input type="number" min="1" inputmode="numeric" data-f="reps" data-i="${i}" data-j="${j}" value="${r.reps}" class="${input}" />
                 <span>下</span>
                 <button type="button" data-t="del-set" data-i="${i}" data-j="${j}" class="${btn}">×</button>
               </div>`).join('')}
@@ -2695,6 +2726,14 @@
         }
       });
       window.addEventListener('online', syncNow);
+      document.addEventListener('visibilitychange', updateWakeLock);
+      const awakeBox = document.getElementById('input-keep-awake');
+      awakeBox.checked = keepAwake;
+      awakeBox.addEventListener('change', () => {
+        keepAwake = awakeBox.checked;
+        try { localStorage.setItem(AWAKE_KEY, keepAwake ? 'on' : 'off'); } catch (e) {}
+        updateWakeLock();
+      });
       document.getElementById('btn-sync-connect').addEventListener('click', connectSync);
       document.getElementById('btn-sync-disconnect').addEventListener('click', disconnectSync);
 
