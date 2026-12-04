@@ -53,6 +53,51 @@
       animation: pulse-ring 1.8s infinite;
     }
   </style>
+  <style id="skin">
+    /* 簡潔、毛玻璃、柔和動態的外觀層；刪掉這段即可還原 */
+    :root { --ease: cubic-bezier(.22, 1, .36, 1); }
+    html body { background: #000; color: #f5f5f7; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased;
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Noto Sans TC', sans-serif; }
+    body header, body nav { background: rgba(0, 0, 0, .62); -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px); border-color: rgba(255, 255, 255, .08); }
+    body header h1 { font-size: 1.35rem; letter-spacing: -0.03em;
+      background: linear-gradient(90deg, #fff 30%, #fdba74); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    body main .rounded-2xl { border-radius: 24px; }
+    body main .bg-zinc-900.rounded-2xl { background: #1c1c1e; border-color: rgba(255, 255, 255, .06); box-shadow: none; }
+    body main .bg-zinc-900.rounded-2xl.border-orange-500\/50 { border-color: rgba(249, 115, 22, .5); }
+    body #timer-card.rounded-2xl { background: rgba(38, 38, 40, .72); -webkit-backdrop-filter: saturate(180%) blur(24px);
+      backdrop-filter: saturate(180%) blur(24px); box-shadow: 0 12px 40px rgba(0, 0, 0, .55); }
+    body button.bg-orange-500, body button.bg-sky-500, body button.bg-amber-400, body button.bg-zinc-800 { border-radius: 999px; }
+    body button.w-8, body button.w-9 { border-radius: 999px; }
+    body input:not([type="checkbox"]), body select { border-radius: 14px; }
+    body h2 { font-size: 1.05rem; letter-spacing: -0.02em; }
+    body #stopwatch-display, body #timer-display { font-weight: 700; letter-spacing: -0.04em; }
+    body button { transition: transform .35s var(--ease), background-color .25s, border-color .25s, color .25s, opacity .25s; }
+    body button:active { transform: scale(.94); transition-duration: .08s; }
+    .nav-tab svg { transition: transform .45s var(--ease); }
+    .nav-tab.tab-active svg { transform: translateY(-2px) scale(1.14); }
+    #daily-completion-bar, #week-stats .bg-orange-500 { transition: width .8s var(--ease); }
+
+    @keyframes rise { from { opacity: 0; transform: translateY(28px) scale(.97); } to { opacity: 1; transform: none; } }
+    @keyframes sheet { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes drop { from { opacity: 0; transform: translateY(-16px) scale(.95); } to { opacity: 1; transform: none; } }
+    @keyframes pop { 0% { transform: scale(.7); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
+    .reveal { animation: rise .7s var(--ease) backwards; }
+    [id$="-modal"]:not(.hidden) { animation: fade .25s ease; }
+    [id$="-modal"]:not(.hidden) > div { animation: sheet .5s var(--ease); }
+    #timer-card:not(.hidden):not(.timer-done):not(.timer-running) { animation: drop .45s var(--ease); }
+    .pop { animation: pop .45s var(--ease); }
+    /* 支援的瀏覽器：卡片隨捲動淡入放大 */
+    @supports (animation-timeline: view()) {
+      @keyframes scroll-in { from { opacity: .25; transform: scale(.93); } to { opacity: 1; transform: none; } }
+      #workout-list > div, #history-list > div, #memory-list > div {
+        animation: scroll-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
 </head>
 <body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
 
@@ -2286,10 +2331,28 @@
         if (tabName === 'memory') renderMemoryView();
       }
 
+      // 進場動畫只在開啟、切換分頁時播放；倒數卡片除外（避免影響固定定位）
+      function playReveal(tab) {
+        const items = Array.from(document.getElementById('view-' + tab).children).filter(el => el.id !== 'timer-card');
+        items.forEach((el, i) => {
+          el.style.animationDelay = (i * 70) + 'ms';
+          el.classList.add('reveal');
+          el.addEventListener('animationend', function done(ev) {
+            if (ev.target !== el) return;
+            el.classList.remove('reveal');
+            el.removeEventListener('animationend', done);
+          });
+        });
+      }
+
       // Event Listeners
       function bindEvents() {
         document.querySelectorAll('.nav-tab').forEach(btn => {
-          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+          btn.addEventListener('click', () => {
+            switchTab(btn.dataset.tab);
+            window.scrollTo(0, 0);
+            playReveal(btn.dataset.tab);
+          });
         });
 
         document.getElementById('btn-unit-kg').addEventListener('click', () => {
@@ -2582,6 +2645,10 @@
               ex.completed = ex.setRows.every(r => r.done);
               saveState();
               renderWorkoutList();
+              if (becameDone) {
+                const check = workoutList.querySelector(`button[data-action="toggle-row"][data-id="${id}"][data-idx="${idx}"]`);
+                if (check) check.classList.add('pop');
+              }
               if (becameDone && state.autoRestTimer) {
                 startTimer(ex.restSec || 90);
               }
@@ -2888,6 +2955,7 @@
       renderTimer();
       renderWorkoutView();
       document.getElementById('input-sync-repo').value = syncCfg ? syncCfg.repo : '';
+      playReveal('workout');
       setSyncStatus('讀取中…');
       syncNow();
 
