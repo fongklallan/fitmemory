@@ -546,6 +546,8 @@
             weight: Number(r.weight) || 0,
             reps: Math.max(1, Number(r.reps) || 1),
             done: Boolean(r.done),
+            wEdited: Boolean(r.wEdited),
+            rEdited: Boolean(r.rEdited),
             targetWeight: r.targetWeight !== undefined ? Number(r.targetWeight) : (Number(r.weight) || 0),
             targetReps: r.targetReps !== undefined ? Number(r.targetReps) : Math.max(1, Number(r.reps) || 1)
           }));
@@ -640,6 +642,7 @@
                     bodyPart: normalizeBodyPart(ex.bodyPart),
                     unit: ex.unit === 'lb' ? 'lb' : 'kg',
                     note: ex.note || '',
+                    restSec: Number(ex.restSec) || 90,
                     setRows,
                     completed: setRows.every(s => s.done)
                   };
@@ -917,6 +920,7 @@
             bodyPart: normalizeBodyPart(ex.bodyPart),
             unit: (def && def.unit) ? def.unit : (ex.unit === 'lb' ? 'lb' : state.unit),
             note: (def && def.note !== undefined) ? def.note : (ex.note || ''),
+            restSec: Number((def && def.restSec) || ex.restSec) || 90,
             setRows: baseRows.map(r => ({
               type: SET_TYPES.includes(r.type) ? r.type : 'normal',
               weight: Number(r.weight) || 0,
@@ -971,6 +975,7 @@
           bodyPart: normalizeBodyPart(ex.bodyPart),
           unit: ex.unit === 'lb' ? 'lb' : 'kg',
           note: ex.note || '',
+          restSec: ex.restSec || 90,
           setRows: ex.setRows.map(r => ({
             type: SET_TYPES.includes(r.type) ? r.type : 'normal',
             weight: Number(r.weight) || 0,
@@ -1365,8 +1370,8 @@
                   ${beatTarget || targetHint}
                 </div>
                 <div class="bg-zinc-900/80 rounded-lg px-1 py-1 border border-zinc-700/60 flex items-center gap-0.5">
-                  <input type="number" step="0.5" min="0" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" value="${row.weight}"
-                    class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
+                  <input type="number" step="0.5" min="0" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" value="${row.done || row.wEdited ? row.weight : ''}" placeholder="${row.weight}"
+                    class="w-full min-w-0 bg-transparent placeholder-zinc-500 text-sm font-bold text-white text-center focus:outline-none" />
                   <span class="text-[10px] text-zinc-400 shrink-0">${exUnit}</span>
                   <div class="flex flex-col shrink-0 ml-0.5">
                     <button type="button" data-action="step-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" data-dir="1" class="w-5 h-3.5 rounded-t bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center">▲</button>
@@ -1374,8 +1379,8 @@
                   </div>
                 </div>
                 <div class="bg-zinc-900/80 rounded-lg px-1 py-1 border border-zinc-700/60 flex items-center gap-0.5">
-                  <input type="number" min="1" max="100" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" value="${row.reps}"
-                    class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
+                  <input type="number" min="1" max="100" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" value="${row.done || row.rEdited ? row.reps : ''}" placeholder="${row.reps}"
+                    class="w-full min-w-0 bg-transparent placeholder-zinc-500 text-sm font-bold text-white text-center focus:outline-none" />
                   <span class="text-[10px] text-zinc-400 shrink-0">下</span>
                   <div class="flex flex-col shrink-0 ml-0.5">
                     <button type="button" data-action="step-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" data-dir="1" class="w-5 h-3.5 rounded-t bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center">▲</button>
@@ -1447,6 +1452,15 @@
                 class="w-full bg-transparent text-xs text-zinc-300 placeholder-zinc-600 focus:outline-none" />
             </div>
 
+            <div class="flex items-center justify-between gap-2 text-xs text-zinc-400">
+              <span>此動作組間休息</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-action="rest-step" data-id="${ex.id}" data-dir="-1" class="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 font-semibold">-15s</button>
+                <span class="w-12 text-center text-sm font-bold text-orange-300 tabular-nums">${formatTime(ex.restSec || 90)}</span>
+                <button type="button" data-action="rest-step" data-id="${ex.id}" data-dir="1" class="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 font-semibold">+15s</button>
+              </div>
+            </div>
+
             <!-- Sequential Set Rows (Top to Bottom) -->
             <div class="space-y-1.5">
               ${rowsHtml}
@@ -1458,7 +1472,7 @@
                 <i data-lucide="plus" class="w-3.5 h-3.5 text-orange-400"></i>
                 <span>新增第 ${setRows.length + 1} 組</span>
               </button>
-              <button type="button" data-action="rest-timer" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-orange-400 text-xs font-semibold flex items-center gap-1 transition">
+              <button type="button" data-action="rest-timer" data-id="${ex.id}" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-orange-400 text-xs font-semibold flex items-center gap-1 transition">
                 <i data-lucide="timer" class="w-3.5 h-3.5"></i>
                 <span>開始休息計時</span>
               </button>
@@ -2155,6 +2169,7 @@
             bodyPart: modalBodyPart,
             unit: modalUnit,
             note,
+            restSec: (prevDef && prevDef.restSec) || 90,
             setRows: modalSetRows.map((r, idx) => {
               const prevRow = prevDef && prevDef.setRows && prevDef.setRows[idx];
               return {
@@ -2190,11 +2205,18 @@
           const dayLog = ensureDayLog(currentDate);
           const ex = dayLog.exercises.find(item => item.id === id);
 
+          if (!ex) return;
           if (action === 'rest-timer') {
-            startTimer(timerTotal);
+            startTimer(ex.restSec || 90);
             return;
           }
-          if (!ex) return;
+          if (action === 'rest-step') {
+            ex.restSec = Math.min(600, Math.max(15, (ex.restSec || 90) + Number(btn.dataset.dir) * 15));
+            updateExerciseDefault(ex);
+            saveState();
+            renderWorkoutList();
+            return;
+          }
 
           if (action === 'cycle-type') {
             const idx = Number(btn.dataset.idx);
@@ -2208,7 +2230,7 @@
             const exUnit = ex.unit === 'lb' ? 'lb' : 'kg';
             const inc = exUnit === 'lb' ? 5 : 2.5;
             ex.setRows.forEach(r => {
-              if (r.type !== 'warmup') {
+              if (r.type !== 'warmup' && !r.done && !r.wEdited) {
                 r.weight = Math.round(((Number(r.weight) || 0) + inc) * 10) / 10;
               }
             });
@@ -2240,11 +2262,7 @@
               ? Math.max(0, Math.round((cur + dir * stepAmt) * 10) / 10)
               : Math.max(1, Math.round(cur + dir * stepAmt));
             ex.setRows[idx][field] = nextVal;
-            if (idx === 0) {
-              for (let i = 1; i < ex.setRows.length; i++) {
-                ex.setRows[i][field] = nextVal;
-              }
-            }
+            ex.setRows[idx][field === 'weight' ? 'wEdited' : 'rEdited'] = true;
             updateExerciseDefault(ex);
             saveState();
             renderWorkoutList();
@@ -2257,7 +2275,7 @@
               saveState();
               renderWorkoutList();
               if (becameDone && state.autoRestTimer) {
-                startTimer(timerTotal);
+                startTimer(ex.restSec || 90);
               }
             }
           } else if (action === 'add-row') {
@@ -2312,19 +2330,20 @@
           const ex = dayLog.exercises.find(item => item.id === id);
           if (!ex || !ex.setRows[idx]) return;
 
-          let val = Number(input.value);
+          const row = ex.setRows[idx];
+          const flag = field === 'weight' ? 'wEdited' : 'rEdited';
+          const target = field === 'weight' ? row.targetWeight : row.targetReps;
+          const cleared = input.value.trim() === '';
+          let val = cleared ? Number(target ?? row[field]) : Number(input.value);
           if (field === 'weight') val = Math.max(0, isNaN(val) ? 0 : val);
           else val = Math.max(1, isNaN(val) ? 1 : Math.round(val));
 
-          ex.setRows[idx][field] = val;
-          if (idx === 0) {
-            for (let i = 1; i < ex.setRows.length; i++) {
-              ex.setRows[i][field] = val;
-            }
-          }
+          row[field] = val;
+          row[flag] = !cleared;
+          input.placeholder = val;
+          input.value = cleared && !row.done ? '' : val;
           updateExerciseDefault(ex);
           saveState();
-          renderWorkoutList();
         });
 
         // Progress Chart selector
@@ -2362,6 +2381,7 @@
               bodyPart: e.bodyPart,
               unit: e.unit,
               note: e.note || '',
+              restSec: e.restSec || 90,
               setRows: e.setRows.map(r => ({ weight: r.weight, reps: r.reps }))
             }))
           });
