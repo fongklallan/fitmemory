@@ -365,6 +365,15 @@
         <input id="input-ex-note" type="text" placeholder="例如：座椅第 4 格、寬握、最後兩下慢放" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-orange-500" />
       </div>
 
+      <div class="flex items-center justify-between text-xs text-zinc-400">
+        <span>組間休息（自動記憶）</span>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-modal-rest-minus" type="button" class="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 font-semibold">-15s</button>
+          <span id="modal-rest-display" class="w-12 text-center text-sm font-bold text-orange-300 tabular-nums">01:30</span>
+          <button id="btn-modal-rest-plus" type="button" class="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 font-semibold">+15s</button>
+        </div>
+      </div>
+
       <!-- Per-Set Rows Editor (Top to Bottom) -->
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
@@ -415,6 +424,25 @@
       <div class="space-y-2">
         <div class="text-xs font-medium text-zinc-400">已儲存的課表模板（點擊一鍵套用到今天）</div>
         <div id="template-list" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Template -->
+  <div id="tpl-edit-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
+      <h3 class="text-base font-bold text-white">編輯模板</h3>
+      <input id="tpl-edit-name" type="text" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" />
+      <div id="tpl-edit-list" class="space-y-3"></div>
+      <div class="flex gap-2">
+        <select id="tpl-add-part" class="bg-zinc-800 border border-zinc-700 rounded-xl px-2 text-xs text-white"></select>
+        <input id="tpl-add-name" type="text" list="tpl-add-names" placeholder="動作名稱" class="flex-1 min-w-0 bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <datalist id="tpl-add-names"></datalist>
+        <button id="btn-tpl-add" type="button" class="px-3 rounded-xl bg-zinc-800 text-orange-400 text-xs font-bold shrink-0">加入動作</button>
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-tpl-cancel" type="button" class="flex-1 py-2.5 rounded-xl bg-zinc-800 text-sm font-semibold text-zinc-200">取消</button>
+        <button id="btn-tpl-save" type="button" class="flex-1 py-2.5 rounded-xl bg-orange-500 text-sm font-bold text-zinc-950">儲存修改</button>
       </div>
     </div>
   </div>
@@ -599,6 +627,8 @@
       let currentDate = getTodayStr();
       let modalBodyPart = 'push';
       let modalUnit = 'kg';
+      let modalRestSec = 90;
+      let tplDraft = null;
       let modalSetRows = [
         { weight: 20, reps: 10 },
         { weight: 20, reps: 10 },
@@ -1762,6 +1792,7 @@
                 <span class="text-sm font-bold text-white">${escapeHtml(def.name)}</span>
               </div>
               <div class="text-xs text-orange-400 font-medium leading-relaxed">${rowsSummary}</div>
+              <div class="text-[11px] text-zinc-400">組間休息 ${formatTime(def.restSec || 90)}</div>
               ${noteHtml}
               <div class="text-[11px] text-zinc-500">更新於 ${def.updatedAt || '-'}</div>
             </div>
@@ -1796,6 +1827,7 @@
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" data-apply-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold transition">套用</button>
+              <button type="button" data-edit-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-zinc-200 text-xs font-semibold">編輯</button>
               <button type="button" data-del-tpl="${tpl.id}" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
@@ -1899,6 +1931,7 @@
         const def = state.defaults[trimmed];
         if (def && Array.isArray(def.setRows) && def.setRows.length > 0) {
           modalUnit = def.unit === 'lb' ? 'lb' : 'kg';
+          setModalRest(def.restSec || 90);
           syncModalUnitButtons();
           modalSetRows = def.setRows.map(r => ({ type: r.type || 'normal', weight: r.weight, reps: r.reps }));
           document.getElementById('input-ex-note').value = def.note || '';
@@ -1939,6 +1972,7 @@
         document.getElementById('input-ex-note').value = '';
         document.getElementById('modal-memory-hint').classList.add('hidden');
         modalUnit = state.unit;
+        setModalRest(90);
         syncModalUnitButtons();
         modalSetRows = [
           { weight: modalUnit === 'lb' ? 45 : 20, reps: 10 },
@@ -1954,6 +1988,135 @@
 
       function closeAddModal() {
         document.getElementById('add-modal').classList.add('hidden');
+      }
+
+      function setModalRest(sec) {
+        modalRestSec = Math.min(600, Math.max(15, sec));
+        document.getElementById('modal-rest-display').textContent = formatTime(modalRestSec);
+      }
+
+      // 編輯器顯示套用時實際會用的值：有動作記憶就用記憶，否則用模板
+      function effectiveExercise(ex) {
+        const def = state.defaults[ex.name];
+        const rows = def && def.setRows && def.setRows.length ? def.setRows : (ex.setRows || []);
+        return {
+          name: ex.name,
+          bodyPart: normalizeBodyPart(ex.bodyPart),
+          unit: (def && def.unit) || (ex.unit === 'lb' ? 'lb' : 'kg'),
+          note: def && def.note !== undefined ? def.note : (ex.note || ''),
+          restSec: Number((def && def.restSec) || ex.restSec) || 90,
+          setRows: rows.map(r => ({ type: r.type || 'normal', weight: Number(r.weight) || 0, reps: Number(r.reps) || 1 }))
+        };
+      }
+
+      function openTemplateEditor(id) {
+        const tpl = state.templates.find(t => t.id === id);
+        if (!tpl) return;
+        const exercises = (tpl.exercises || []).map(effectiveExercise);
+        exercises.forEach(e => { e.original = JSON.stringify(e); });
+        tplDraft = { id, exercises };
+        document.getElementById('tpl-edit-name').value = tpl.name;
+        document.getElementById('tpl-add-name').value = '';
+        document.getElementById('tpl-add-part').innerHTML = BODY_PARTS.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+        const names = new Set([...Object.keys(state.defaults), ...Object.values(PRESET_EXERCISES).flat()]);
+        document.getElementById('tpl-add-names').innerHTML = Array.from(names).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+        renderTemplateEditor();
+        document.getElementById('tpl-edit-modal').classList.remove('hidden');
+      }
+
+      function renderTemplateEditor() {
+        const btn = 'px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 text-xs font-semibold';
+        const input = 'w-full min-w-0 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-sm text-white text-center';
+        document.getElementById('tpl-edit-list').innerHTML = tplDraft.exercises.map((e, i) => `
+          <div class="rounded-xl bg-zinc-800/60 border border-zinc-700 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-white">${escapeHtml(e.name)}</span>
+              <div class="flex gap-1 shrink-0">
+                <button type="button" data-t="up" data-i="${i}" class="${btn}">↑</button>
+                <button type="button" data-t="down" data-i="${i}" class="${btn}">↓</button>
+                <button type="button" data-t="del-ex" data-i="${i}" class="${btn} text-rose-300">移除</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="mr-auto">組間休息</span>
+              <button type="button" data-t="rest-minus" data-i="${i}" class="${btn}">-15s</button>
+              <span class="w-12 text-center font-bold text-orange-300">${formatTime(e.restSec)}</span>
+              <button type="button" data-t="rest-plus" data-i="${i}" class="${btn}">+15s</button>
+            </div>
+            ${e.setRows.map((r, j) => `
+              <div class="flex items-center gap-1.5 text-xs text-zinc-400">
+                <span class="w-8 shrink-0">${j + 1}組</span>
+                <input type="number" step="0.5" min="0" data-f="weight" data-i="${i}" data-j="${j}" value="${r.weight}" class="${input}" />
+                <span>${e.unit}</span>
+                <input type="number" min="1" data-f="reps" data-i="${i}" data-j="${j}" value="${r.reps}" class="${input}" />
+                <span>下</span>
+                <button type="button" data-t="del-set" data-i="${i}" data-j="${j}" class="${btn}">×</button>
+              </div>`).join('')}
+            <button type="button" data-t="add-set" data-i="${i}" class="${btn}">＋ 新增一組</button>
+          </div>`).join('');
+      }
+
+      function bindTemplateEditor() {
+        const list = document.getElementById('tpl-edit-list');
+        const close = () => document.getElementById('tpl-edit-modal').classList.add('hidden');
+        list.addEventListener('input', ev => {
+          const { f, i, j } = ev.target.dataset;
+          if (!f || ev.target.value === '') return;
+          const v = Number(ev.target.value);
+          tplDraft.exercises[i].setRows[j][f] = f === 'weight' ? Math.max(0, v) : Math.max(1, Math.round(v));
+        });
+        list.addEventListener('click', ev => {
+          const b = ev.target.closest('button[data-t]');
+          if (!b) return;
+          const all = tplDraft.exercises;
+          const i = Number(b.dataset.i);
+          const e = all[i];
+          const t = b.dataset.t;
+          if (t === 'up' && i > 0) [all[i - 1], all[i]] = [all[i], all[i - 1]];
+          if (t === 'down' && i < all.length - 1) [all[i + 1], all[i]] = [all[i], all[i + 1]];
+          if (t === 'del-ex') all.splice(i, 1);
+          if (t === 'rest-minus') e.restSec = Math.max(15, e.restSec - 15);
+          if (t === 'rest-plus') e.restSec = Math.min(600, e.restSec + 15);
+          if (t === 'add-set') e.setRows.push({ ...(e.setRows[e.setRows.length - 1] || { type: 'normal', weight: 20, reps: 10 }) });
+          if (t === 'del-set' && e.setRows.length > 1) e.setRows.splice(Number(b.dataset.j), 1);
+          renderTemplateEditor();
+        });
+        document.getElementById('btn-tpl-add').addEventListener('click', () => {
+          const name = document.getElementById('tpl-add-name').value.trim();
+          if (!name || tplDraft.exercises.some(e => e.name === name)) {
+            showToast(name ? '模板已有這個動作' : '請輸入動作名稱', 'error');
+            return;
+          }
+          const known = state.defaults[name];
+          const bodyPart = known ? known.bodyPart : document.getElementById('tpl-add-part').value;
+          const w = state.unit === 'lb' ? 45 : 20;
+          const e = effectiveExercise({ name, bodyPart, unit: state.unit, setRows: [1, 2, 3].map(() => ({ weight: w, reps: 10 })) });
+          tplDraft.exercises.push(e);
+          document.getElementById('tpl-add-name').value = '';
+          renderTemplateEditor();
+        });
+        document.getElementById('btn-tpl-cancel').addEventListener('click', close);
+        document.getElementById('btn-tpl-save').addEventListener('click', () => {
+          const tpl = state.templates.find(t => t.id === tplDraft.id);
+          const name = document.getElementById('tpl-edit-name').value.trim();
+          if (!tpl || !name || tplDraft.exercises.length === 0) {
+            showToast('模板需要名稱和至少一個動作', 'error');
+            return;
+          }
+          tpl.name = name;
+          tpl.exercises = tplDraft.exercises.map(({ original, ...e }) => {
+            // 只有改過的動作才更新記憶，否則套用時會被舊記憶蓋掉
+            if (original && original !== JSON.stringify(e)) updateExerciseDefault(e);
+            return e;
+          });
+          tpl.bodyParts = Array.from(new Set(tpl.exercises.map(e => e.bodyPart)));
+          saveState();
+          renderTemplateList();
+          close();
+          showToast('模板已更新');
+        });
+        document.getElementById('btn-modal-rest-minus').addEventListener('click', () => setModalRest(modalRestSec - 15));
+        document.getElementById('btn-modal-rest-plus').addEventListener('click', () => setModalRest(modalRestSec + 15));
       }
 
       function switchTab(tabName) {
@@ -2169,7 +2332,7 @@
             bodyPart: modalBodyPart,
             unit: modalUnit,
             note,
-            restSec: (prevDef && prevDef.restSec) || 90,
+            restSec: modalRestSec,
             setRows: modalSetRows.map((r, idx) => {
               const prevRow = prevDef && prevDef.setRows && prevDef.setRows[idx];
               return {
@@ -2413,6 +2576,11 @@
             }
             return;
           }
+          const editBtn = e.target.closest('button[data-edit-tpl]');
+          if (editBtn) {
+            openTemplateEditor(editBtn.dataset.editTpl);
+            return;
+          }
           const delBtn = e.target.closest('button[data-del-tpl]');
           if (delBtn) {
             state.templates = state.templates.filter(t => t.id !== delBtn.dataset.delTpl);
@@ -2531,6 +2699,7 @@
       loadState();
       maybeAutoFillToday();
       bindEvents();
+      bindTemplateEditor();
       syncGlobalUnitButtons();
       syncAutoRestButton();
       renderTimer();
