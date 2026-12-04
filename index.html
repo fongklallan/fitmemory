@@ -38,6 +38,13 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.4); }
       50% { box-shadow: 0 0 0 8px rgba(249, 115, 22, 0); }
     }
+    @keyframes timer-flash {
+      0%, 100% { background-color: #18181b; }
+      50% { background-color: #f97316; }
+    }
+    .timer-done {
+      animation: timer-flash 0.5s ease-in-out 4;
+    }
     .timer-running {
       animation: pulse-ring 1.8s infinite;
     }
@@ -107,14 +114,11 @@
       </div>
 
         <!-- Rest Countdown Timer (Default 1:30, with 2m, 3m options + Auto-Rest Toggle) -->
-        <div id="timer-card" class="sticky z-20 rounded-2xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 shadow-lg shadow-black/60 transition-all" style="top: 64px">
+        <div id="timer-card" class="hidden fixed left-4 right-4 mx-auto max-w-[30rem] z-20 rounded-2xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 shadow-lg shadow-black/60 transition-all" style="top: 80px; margin-top: 0">
           <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
             <div class="flex items-center gap-2">
               <i data-lucide="timer" class="w-4 h-4 text-orange-400"></i>
               <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">組間休息倒數</span>
-              <button id="btn-autorest-toggle" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-orange-500/15 border-orange-500/40 text-orange-300">
-                勾選自動計時：開
-              </button>
               <span id="timer-status-text" class="text-xs text-zinc-400">準備就緒</span>
             </div>
           </div>
@@ -130,8 +134,8 @@
                 <i data-lucide="play" class="w-4 h-4"></i>
                 <span>開始</span>
               </button>
-              <button id="btn-timer-reset" type="button" title="重設" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center transition">
-                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <button id="btn-timer-reset" type="button" title="關閉" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center transition">
+                <i data-lucide="x" class="w-4 h-4"></i>
               </button>
             </div>
           </div>
@@ -464,6 +468,13 @@
         </div>
       </div>
 
+      <div class="flex items-center justify-between text-xs text-zinc-300">
+        <span>打勾後自動開始休息倒數</span>
+        <button id="btn-autorest-toggle" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-orange-500/15 border-orange-500/40 text-orange-300">
+                勾選自動計時：開
+              </button>
+      </div>
+
       <div class="space-y-2.5">
         <button id="btn-export-json" type="button" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-white flex items-center justify-center gap-2 transition">
           <i data-lucide="download" class="w-4 h-4 text-orange-400"></i>
@@ -637,6 +648,8 @@
       let timerInterval = null;
       let timerRunning = false;
       let timerEndAt = 0;
+      let timerVisible = false;
+      let timerHideTimeout = null;
       let audioCtx = null;
 
       // Workout Elapsed Stopwatch State
@@ -1187,6 +1200,7 @@
         const status = document.getElementById('timer-status-text');
         const toggleBtn = document.getElementById('btn-timer-toggle');
         const card = document.getElementById('timer-card');
+        card.classList.toggle('hidden', !timerVisible);
 
         display.textContent = formatTime(timerRemaining);
         const pct = timerTotal > 0 ? Math.max(0, Math.min(100, (timerRemaining / timerTotal) * 100)) : 0;
@@ -1217,6 +1231,9 @@
           timerRemaining = timerTotal;
         }
         if (timerInterval) clearInterval(timerInterval);
+        clearTimeout(timerHideTimeout);
+        document.getElementById('timer-card').classList.remove('timer-done');
+        timerVisible = true;
         timerRunning = true;
         timerEndAt = Date.now() + timerRemaining * 1000;
         renderTimer();
@@ -1235,6 +1252,8 @@
         timerInterval = null;
         timerRunning = false;
         renderTimer();
+        document.getElementById('timer-card').classList.add('timer-done');
+        timerHideTimeout = setTimeout(hideTimer, 2200);
         playBeep();
         if (navigator.vibrate) {
           try { navigator.vibrate([200, 100, 200]); } catch (e) {}
@@ -1254,10 +1273,17 @@
         renderTimer();
       }
 
-      function resetTimer() {
-        pauseTimer();
+      function hideTimer() {
+        clearTimeout(timerHideTimeout);
+        timerVisible = false;
+        document.getElementById('timer-card').classList.remove('timer-done');
         timerRemaining = timerTotal;
         renderTimer();
+      }
+
+      function resetTimer() {
+        pauseTimer();
+        hideTimer();
       }
 
       // Render Functions
