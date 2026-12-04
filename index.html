@@ -1,0 +1,2528 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FitMemory — IRON CLUB 健身紀錄與倒數計時</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="FitMemory" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0);
+      background-size: 18px 18px;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    .tab-active {
+      color: #f97316;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.4); }
+      50% { box-shadow: 0 0 0 8px rgba(249, 115, 22, 0); }
+    }
+    .timer-running {
+      animation: pulse-ring 1.8s infinite;
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80">
+    <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
+          <i data-lucide="dumbbell" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white leading-tight">FitMemory</h1>
+          <p class="text-[11px] text-zinc-400">IRON CLUB・重量訓練紀錄</p>
+          <p id="sync-status" class="text-[10px] text-zinc-500"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-0.5 text-xs font-bold">
+          <button id="btn-unit-kg" type="button" class="px-2.5 py-1 rounded-lg bg-orange-500 text-zinc-950 transition">kg</button>
+          <button id="btn-unit-lb" type="button" class="px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition">lb</button>
+        </div>
+        <button id="btn-sound-toggle" type="button" title="音效開關" class="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white transition">
+          <i data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-backup-modal" type="button" title="備份與設定" class="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+
+    <!-- VIEW 1: TODAY'S WORKOUT -->
+    <section id="view-workout" class="space-y-4">
+
+      <!-- Dual Timers: Workout Stopwatch + Rest Countdown -->
+      <div class="space-y-2.5">
+        <!-- Workout Duration Stopwatch (Count-Up) -->
+        <div class="rounded-2xl bg-zinc-900 border border-zinc-800 px-4 py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+              <i data-lucide="clock" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div class="text-[11px] text-zinc-400 font-medium">總訓練時間（正計時）</div>
+              <div id="stopwatch-display" class="text-xl font-extrabold tabular-nums text-white leading-tight">00:00:00</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-sw-toggle" type="button" class="px-3 h-8 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 font-bold text-xs flex items-center gap-1 transition">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              <span>開始訓練</span>
+            </button>
+            <button id="btn-sw-reset" type="button" title="歸零" class="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Rest Countdown Timer (Default 1:30, with 2m, 3m options + Auto-Rest Toggle) -->
+        <div id="timer-card" class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 shadow-lg transition-all">
+          <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <i data-lucide="timer" class="w-4 h-4 text-orange-400"></i>
+              <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">組間休息倒數</span>
+              <button id="btn-autorest-toggle" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-orange-500/15 border-orange-500/40 text-orange-300">
+                勾選自動計時：開
+              </button>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" data-preset="60" class="preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">1分</button>
+              <button type="button" data-preset="90" class="preset-btn px-2 py-1 text-xs rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 font-semibold transition">1分半</button>
+              <button type="button" data-preset="120" class="preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">2分</button>
+              <button type="button" data-preset="180" class="preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">3分</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 my-2">
+            <div class="flex items-baseline gap-2">
+              <span id="timer-display" class="text-4xl font-extrabold tabular-nums tracking-tight text-white">01:30</span>
+              <span id="timer-status-text" class="text-xs text-zinc-400">準備就緒</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-timer-minus" type="button" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center justify-center transition">-15s</button>
+              <button id="btn-timer-plus" type="button" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center justify-center transition">+15s</button>
+              <button id="btn-timer-toggle" type="button" class="px-4 h-9 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition">
+                <i data-lucide="play" class="w-4 h-4"></i>
+                <span>開始</span>
+              </button>
+              <button id="btn-timer-reset" type="button" title="重設" class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center transition">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+            <div id="timer-progress" class="h-full bg-orange-500 transition-all duration-300" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Date & Completion Summary Card -->
+      <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <button id="btn-prev-day" type="button" class="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <input id="date-picker" type="date" class="bg-zinc-800 border border-zinc-700 text-white text-sm font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-orange-500" />
+            <button id="btn-next-day" type="button" class="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <button id="btn-today" type="button" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-orange-400 transition">回到今天</button>
+        </div>
+
+        <!-- Daily Body Parts Trained -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-medium text-zinc-400">今日訓練部位（推 / 拉 / 腿 / 核心 / 有氧，點擊切換）</span>
+          </div>
+          <div id="day-bodyparts" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Achievement / Goal Check Bar -->
+        <div class="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-3">
+          <div class="flex-1">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-zinc-400">今日目標達成檢視</span>
+              <span id="daily-completion-text" class="font-bold text-orange-400">0 / 0 動作 (0%)</span>
+            </div>
+            <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="daily-completion-bar" class="h-full bg-orange-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="text-right shrink-0 pl-2 border-l border-zinc-800">
+            <div class="text-[11px] text-zinc-400">總訓練量</div>
+            <div id="daily-volume-text" class="text-sm font-bold text-white tabular-nums">0 kg</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auto-fill Banner -->
+      <div id="autofill-banner" class="hidden rounded-2xl bg-orange-500/10 border border-orange-500/30 p-3 flex items-center justify-between gap-3">
+        <div class="flex items-start gap-2.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-orange-400 shrink-0 mt-0.5"></i>
+          <div class="text-xs text-orange-100 leading-relaxed">
+            <span id="autofill-banner-text">已自動帶入上次的動作與每組重量／次數設定，請逐組勾選檢視今日是否達標。</span>
+          </div>
+        </div>
+        <button id="btn-dismiss-banner" type="button" class="text-orange-300 hover:text-white p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Exercise List for Selected Day -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <h2 class="text-sm font-bold text-zinc-200 flex items-center gap-1.5">
+            <i data-lucide="list-checks" class="w-4 h-4 text-orange-400"></i>
+            <span>訓練動作清單</span>
+          </h2>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-open-template-modal" type="button" class="text-xs px-2.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium flex items-center gap-1 transition">
+              <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>課表模板</span>
+            </button>
+            <button id="btn-load-last-session" type="button" class="text-xs px-2.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium flex items-center gap-1 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5 text-orange-400"></i>
+              <span>上次課表</span>
+            </button>
+            <button id="btn-open-add-modal" type="button" class="text-xs px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold flex items-center gap-1 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>新增動作</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="workout-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: PROGRESS & PR CHART -->
+    <section id="view-progress" class="hidden space-y-4">
+      <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-orange-400"></i>
+            <span>PR 與重量進步曲線</span>
+          </h2>
+        </div>
+        <div>
+          <label for="progress-ex-select" class="block text-xs text-zinc-400 mb-1">選擇要檢視的訓練動作</label>
+          <select id="progress-ex-select" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-orange-500"></select>
+        </div>
+
+        <!-- PR Summary KPIs -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <div class="rounded-xl bg-zinc-800/70 border border-zinc-700/70 p-2.5 text-center">
+            <div class="text-[10px] text-zinc-400">歷史最高 PR</div>
+            <div id="pr-max-weight" class="text-sm font-extrabold text-amber-400 mt-0.5 tabular-nums">-</div>
+          </div>
+          <div class="rounded-xl bg-zinc-800/70 border border-zinc-700/70 p-2.5 text-center">
+            <div class="text-[10px] text-zinc-400">最高估算 1RM</div>
+            <div id="pr-max-1rm" class="text-sm font-extrabold text-sky-400 mt-0.5 tabular-nums">-</div>
+          </div>
+          <div class="rounded-xl bg-zinc-800/70 border border-zinc-700/70 p-2.5 text-center">
+            <div class="text-[10px] text-zinc-400">單日最高容量</div>
+            <div id="pr-max-volume" class="text-sm font-extrabold text-orange-400 mt-0.5 tabular-nums">-</div>
+          </div>
+          <div class="rounded-xl bg-zinc-800/70 border border-zinc-700/70 p-2.5 text-center">
+            <div class="text-[10px] text-zinc-400">累計訓練天數</div>
+            <div id="pr-session-count" class="text-sm font-extrabold text-white mt-0.5 tabular-nums">0 天</div>
+          </div>
+        </div>
+
+        <!-- Chart.js Container -->
+        <div class="relative h-64 pt-2">
+          <canvas id="progress-chart"></canvas>
+        </div>
+        <p id="progress-empty-hint" class="hidden text-xs text-zinc-400 text-center py-4">
+          此動作目前尚無歷史數據，完成訓練紀錄後即可查看重量成長曲線。
+        </p>
+      </div>
+    </section>
+
+    <!-- VIEW 3: HISTORY -->
+    <section id="view-history" class="hidden space-y-4">
+      <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
+        <h2 class="text-sm font-bold text-white mb-1 flex items-center gap-2">
+          <i data-lucide="calendar-days" class="w-4 h-4 text-orange-400"></i>
+          <span>歷史訓練紀錄</span>
+        </h2>
+        <p class="text-xs text-zinc-400">檢視過去每一天訓練的部位、各組重量次數達成率、筆記與總訓練量。</p>
+      </div>
+      <div id="history-list" class="space-y-3"></div>
+    </section>
+
+    <!-- VIEW 4: MEMORY / DEFAULTS -->
+    <section id="view-memory" class="hidden space-y-4">
+      <div class="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="brain-circuit" class="w-4 h-4 text-orange-400"></i>
+            <span>動作記憶庫（逐組與筆記預設）</span>
+          </h2>
+          <span id="memory-count-badge" class="text-xs px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">0 個動作</span>
+        </div>
+        <p class="text-xs text-zinc-400 leading-relaxed">
+          每次你在訓練時填寫或調整每一組的重量、次數與器材筆記，App 都會自動記住，並在下次開啟或新增同動作時自動帶入。
+        </p>
+      </div>
+
+      <div id="memory-filter-bar" class="flex flex-wrap gap-1.5"></div>
+      <div id="memory-list" class="space-y-2.5"></div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Tab Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800">
+    <div class="max-w-lg mx-auto grid grid-cols-4 h-16">
+      <button type="button" data-tab="workout" class="nav-tab tab-active flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="flame" class="w-5 h-5"></i>
+        <span>今日訓練</span>
+      </button>
+      <button type="button" data-tab="progress" class="nav-tab text-zinc-400 hover:text-zinc-200 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="trending-up" class="w-5 h-5"></i>
+        <span>進步曲線</span>
+      </button>
+      <button type="button" data-tab="history" class="nav-tab text-zinc-400 hover:text-zinc-200 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="history" class="w-5 h-5"></i>
+        <span>歷史紀錄</span>
+      </button>
+      <button type="button" data-tab="memory" class="nav-tab text-zinc-400 hover:text-zinc-200 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="database" class="w-5 h-5"></i>
+        <span>記憶預設</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODAL: Add Exercise -->
+  <div id="add-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">新增訓練動作</h3>
+        <button id="btn-close-add-modal" type="button" class="p-1.5 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Body Part Select -->
+      <div>
+        <label class="block text-xs font-medium text-zinc-400 mb-1.5">訓練部位</label>
+        <div id="modal-bodypart-chips" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Quick Exercise Presets -->
+      <div>
+        <label class="block text-xs font-medium text-zinc-400 mb-1.5">快速選擇常見動作（或下方自行輸入）</label>
+        <div id="modal-exercise-presets" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Exercise Name Input -->
+      <div>
+        <label for="input-ex-name" class="block text-xs font-medium text-zinc-400 mb-1">動作名稱</label>
+        <input id="input-ex-name" type="text" placeholder="例如：槓鈴臥推、器械上胸推、啞鈴肩推" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-orange-500" />
+        <p id="modal-memory-hint" class="hidden mt-1.5 text-xs text-orange-400 flex items-center gap-1">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span id="modal-memory-hint-text"></span>
+        </p>
+      </div>
+
+      <!-- Machine/Setup Note -->
+      <div>
+        <label for="input-ex-note" class="block text-xs font-medium text-zinc-400 mb-1">動作筆記／器材設定（選填，自動記憶）</label>
+        <input id="input-ex-note" type="text" placeholder="例如：座椅第 4 格、寬握、最後兩下慢放" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-orange-500" />
+      </div>
+
+      <!-- Per-Set Rows Editor (Top to Bottom) -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-xs font-medium text-zinc-400">各組重量與次數（改第 1 組會同步後面組別）</label>
+          <div class="flex items-center gap-1.5">
+            <div class="flex items-center rounded-lg bg-zinc-800 border border-zinc-700 p-0.5 text-[11px] font-bold">
+              <button id="btn-modal-unit-kg" type="button" class="px-2 py-0.5 rounded-md bg-orange-500 text-zinc-950 transition">公斤 kg</button>
+              <button id="btn-modal-unit-lb" type="button" class="px-2 py-0.5 rounded-md text-zinc-400 hover:text-white transition">英磅 lb</button>
+            </div>
+            <button id="btn-modal-add-set" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-orange-400 font-semibold flex items-center gap-1 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>新增一組</span>
+            </button>
+          </div>
+        </div>
+        <div id="modal-sets-list" class="space-y-2"></div>
+      </div>
+
+      <button id="btn-submit-exercise" type="button" class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm transition">
+        加入今日訓練並記憶數值
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: Workout Templates -->
+  <div id="template-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="bookmark" class="w-4 h-4 text-amber-400"></i>
+          <span>固定課表模板</span>
+        </h3>
+        <button id="btn-close-template-modal" type="button" class="p-1.5 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Save Today as Template -->
+      <div class="p-3 rounded-xl bg-zinc-800/70 border border-zinc-700/70 space-y-2">
+        <label for="input-template-name" class="block text-xs font-semibold text-zinc-300">將今日課表存成模板</label>
+        <div class="flex gap-2">
+          <input id="input-template-name" type="text" placeholder="例如：推日 A、拉日 B、腿部強化" class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-orange-500" />
+          <button id="btn-save-template" type="button" class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold shrink-0 transition">儲存模板</button>
+        </div>
+      </div>
+
+      <!-- Saved Templates List -->
+      <div class="space-y-2">
+        <div class="text-xs font-medium text-zinc-400">已儲存的課表模板（點擊一鍵套用到今天）</div>
+        <div id="template-list" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Backup & Settings -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">資料備份與設定</h3>
+        <button id="btn-close-backup-modal" type="button" class="p-1.5 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-400 leading-relaxed">
+        連接 GitHub 後，紀錄會存到你的 private repo；手機只保留 Token 與尚未上傳的變更。
+      </p>
+
+      <div class="p-3 rounded-xl bg-zinc-800/70 border border-zinc-700/70 space-y-2">
+        <p id="sync-status-modal" class="text-xs text-orange-300"></p>
+        <input id="input-sync-repo" type="text" autocapitalize="off" autocorrect="off" placeholder="帳號/fitmemory-data" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="input-sync-token" type="password" autocomplete="off" placeholder="GitHub Fine-grained Token" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <button id="btn-sync-connect" type="button" class="flex-1 py-2 rounded-xl bg-orange-500 text-zinc-950 text-xs font-bold">連接 GitHub</button>
+          <button id="btn-sync-disconnect" type="button" class="px-3 py-2 rounded-xl bg-zinc-900 text-zinc-300 text-xs font-semibold">中斷</button>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <button id="btn-export-json" type="button" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-white flex items-center justify-center gap-2 transition">
+          <i data-lucide="download" class="w-4 h-4 text-orange-400"></i>
+          <span>匯出備份檔案 (.json)</span>
+        </button>
+
+        <label class="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-white flex items-center justify-center gap-2 cursor-pointer transition">
+          <i data-lucide="upload" class="w-4 h-4 text-sky-400"></i>
+          <span>匯入備份檔案 (.json)</span>
+          <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+        </label>
+
+        <div class="pt-2 border-t border-zinc-800">
+          <button id="btn-clear-confirm-step" type="button" class="w-full py-2.5 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-sm font-semibold text-rose-400 flex items-center justify-center gap-2 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span>清除所有本機紀錄</span>
+          </button>
+          <div id="clear-confirm-box" class="hidden mt-2 p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 space-y-2">
+            <p class="text-xs text-rose-200">確定要刪除所有歷史紀錄、動作記憶與模板嗎？此動作無法復原。</p>
+            <div class="flex gap-2">
+              <button id="btn-clear-cancel" type="button" class="flex-1 py-1.5 rounded-lg bg-zinc-800 text-xs font-semibold text-zinc-200">取消</button>
+              <button id="btn-clear-execute" type="button" class="flex-1 py-1.5 rounded-lg bg-rose-600 text-xs font-bold text-white">確認清除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'fitmemory_app_v1';
+
+      const BODY_PARTS = [
+        { id: 'push', label: '推', sub: '胸・肩・三頭' },
+        { id: 'pull', label: '拉', sub: '背・二頭・後束' },
+        { id: 'legs', label: '腿', sub: '股四頭・臀・腿後' },
+        { id: 'core', label: '核心', sub: '腹肌・下背穩定' },
+        { id: 'cardio', label: '有氧', sub: '心肺・燃脂耐力' }
+      ];
+
+      const PRESET_EXERCISES = {
+        push: ['槓鈴臥推', '器械上胸推', '啞鈴肩推', '器械側平舉', '繩索三頭下壓', '機械夾胸'],
+        pull: ['直臂下壓', '引體向上', '滑輪下拉', '槓鈴划船', '坐姿划船', '啞鈴二頭彎舉'],
+        legs: ['槓鈴深蹲', '羅馬尼亞硬舉', '腿推舉', '腿屈伸', '保加利亞分腿蹲', '站姿提踵'],
+        core: ['棒式撐體', '懸垂舉腿', '捲腹', '健腹輪', '俄羅斯轉體'],
+        cardio: ['跑步機', '飛輪', '划船機', '登階機', '橢圓機']
+      };
+
+      const PART_BADGE_CLASSES = {
+        push: 'bg-rose-500/20 text-rose-300 border-rose-500/45',
+        pull: 'bg-sky-500/20 text-sky-300 border-sky-500/45',
+        legs: 'bg-amber-500/20 text-amber-300 border-amber-500/45',
+        core: 'bg-lime-500/20 text-lime-300 border-lime-500/45',
+        cardio: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/45'
+      };
+
+      const LEGACY_PART_MAP = {
+        chest: 'push',
+        shoulders: 'push',
+        arms: 'pull',
+        back: 'pull',
+        legs: 'legs',
+        core: 'core',
+        cardio: 'cardio'
+      };
+
+      function normalizeBodyPart(partId) {
+        if (['push', 'pull', 'legs', 'core', 'cardio'].includes(partId)) return partId;
+        return LEGACY_PART_MAP[partId] || 'push';
+      }
+
+      const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'];
+
+      function nextSetType(cur) {
+        const idx = SET_TYPES.indexOf(cur || 'normal');
+        return SET_TYPES[(idx + 1) % SET_TYPES.length];
+      }
+
+      function calcEpley1RM(weight, reps) {
+        const w = Number(weight) || 0;
+        const r = Math.max(1, Number(reps) || 1);
+        if (w <= 0) return 0;
+        if (r === 1) return Math.round(w * 10) / 10;
+        return Math.round(w * (1 + r / 30) * 10) / 10;
+      }
+
+      function getExercise1RM(setRows) {
+        let best = 0;
+        (setRows || []).forEach(r => {
+          if (r.type === 'warmup') return;
+          const est = calcEpley1RM(r.weight, r.reps);
+          if (est > best) best = est;
+        });
+        return best;
+      }
+
+      function normalizeSetRows(ex) {
+        if (Array.isArray(ex.setRows) && ex.setRows.length > 0) {
+          return ex.setRows.map(r => ({
+            type: SET_TYPES.includes(r.type) ? r.type : 'normal',
+            weight: Number(r.weight) || 0,
+            reps: Math.max(1, Number(r.reps) || 1),
+            done: Boolean(r.done),
+            targetWeight: r.targetWeight !== undefined ? Number(r.targetWeight) : (Number(r.weight) || 0),
+            targetReps: r.targetReps !== undefined ? Number(r.targetReps) : Math.max(1, Number(r.reps) || 1)
+          }));
+        }
+        const count = Math.max(1, Number(ex.sets) || 3);
+        const w = Number(ex.weight) || 20;
+        const r = Math.max(1, Number(ex.reps) || 10);
+        const doneCount = Number(ex.completedSets) || 0;
+        return Array.from({ length: count }, (_, idx) => ({
+          type: 'normal',
+          weight: w,
+          reps: r,
+          done: ex.completed ? true : idx < doneCount,
+          targetWeight: ex.targetWeight !== undefined ? Number(ex.targetWeight) : w,
+          targetReps: ex.targetReps !== undefined ? Number(ex.targetReps) : r
+        }));
+      }
+
+      function getTodayStr() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function shiftDateStr(dateStr, deltaDays) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d + deltaDays);
+        const ny = dt.getFullYear();
+        const nm = String(dt.getMonth() + 1).padStart(2, '0');
+        const nd = String(dt.getDate()).padStart(2, '0');
+        return `${ny}-${nm}-${nd}`;
+      }
+
+      function uid() {
+        return 'ex_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      let state = {
+        logs: {},
+        defaults: {},
+        templates: [],
+        soundEnabled: true,
+        autoRestTimer: true,
+        unit: 'kg'
+      };
+
+      let currentDate = getTodayStr();
+      let modalBodyPart = 'push';
+      let modalUnit = 'kg';
+      let modalSetRows = [
+        { weight: 20, reps: 10 },
+        { weight: 20, reps: 10 },
+        { weight: 20, reps: 10 }
+      ];
+      let memoryFilter = 'all';
+      let progressChartInstance = null;
+
+      // Rest Countdown Timer State (default 90s = 1m30s)
+      let timerTotal = 90;
+      let timerRemaining = 90;
+      let timerInterval = null;
+      let timerRunning = false;
+      let timerEndAt = 0;
+      let audioCtx = null;
+
+      // Workout Elapsed Stopwatch State
+      let swSeconds = 0;
+      let swInterval = null;
+      let swRunning = false;
+      let swStartAt = 0;
+      let swDate = null;
+
+      function applyData(parsed) {
+              state.logs = parsed.logs || {};
+              state.defaults = parsed.defaults || {};
+              state.templates = Array.isArray(parsed.templates) ? parsed.templates : [];
+              state.soundEnabled = parsed.soundEnabled !== undefined ? parsed.soundEnabled : true;
+              state.autoRestTimer = parsed.autoRestTimer !== undefined ? parsed.autoRestTimer : true;
+              state.unit = parsed.unit === 'lb' ? 'lb' : 'kg';
+
+              Object.keys(state.logs).forEach(dateKey => {
+                const log = state.logs[dateKey];
+                if (!log) return;
+                log.bodyParts = Array.from(new Set((log.bodyParts || []).map(normalizeBodyPart)));
+                log.exercises = (log.exercises || []).map(ex => {
+                  const setRows = normalizeSetRows(ex);
+                  return {
+                    id: ex.id || uid(),
+                    name: ex.name,
+                    bodyPart: normalizeBodyPart(ex.bodyPart),
+                    unit: ex.unit === 'lb' ? 'lb' : 'kg',
+                    note: ex.note || '',
+                    setRows,
+                    completed: setRows.every(s => s.done)
+                  };
+                });
+              });
+
+              Object.keys(state.defaults).forEach(name => {
+                const def = state.defaults[name];
+                if (!def) return;
+                def.bodyPart = normalizeBodyPart(def.bodyPart);
+                def.note = def.note || '';
+                if (!Array.isArray(def.setRows) || def.setRows.length === 0) {
+                  const count = Math.max(1, Number(def.sets) || 3);
+                  def.setRows = Array.from({ length: count }, () => ({
+                    weight: Number(def.weight) || 20,
+                    reps: Math.max(1, Number(def.reps) || 10)
+                  }));
+                }
+              });
+      }
+
+      function readJSON(key) {
+        try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+      }
+      function writeJSON(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+      }
+
+      // ---- GitHub 同步：紀錄存在 private repo；手機只暫存尚未上傳的變更 ----
+      const SYNC_KEY = 'fitmemory_sync';
+      const PENDING_KEY = 'fitmemory_pending';
+      const DATA_FILE = 'fitmemory-data.json';
+      let syncCfg = readJSON(SYNC_KEY);
+      let baseSha = null;
+      let dirty = false;
+      let rev = 0;
+      let pushTimer = null;
+      let syncing = false;
+
+      function loadState() {
+        if (!syncCfg) {
+          const raw = readJSON(STORAGE_KEY);
+          if (raw) applyData(raw);
+          return;
+        }
+        const pending = readJSON(PENDING_KEY);
+        if (pending) {
+          applyData(pending.data);
+          baseSha = pending.baseSha;
+          dirty = true;
+        }
+      }
+
+      function saveState(upload = true) {
+        if (!syncCfg) { writeJSON(STORAGE_KEY, state); return; }
+        dirty = true;
+        rev++;
+        if (!writeJSON(PENDING_KEY, { baseSha, data: state })) setSyncStatus('手機暫存失敗');
+        if (upload) {
+          setSyncStatus('尚未上傳');
+          clearTimeout(pushTimer);
+          pushTimer = setTimeout(syncNow, 5000);
+        }
+      }
+
+      function setSyncStatus(text) {
+        const label = syncCfg ? 'GitHub：' + text : '僅存於本機';
+        ['sync-status', 'sync-status-modal'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = label;
+        });
+      }
+
+      async function gh(path, options = {}) {
+        const res = await fetch('https://api.github.com/repos/' + syncCfg.repo + path, {
+          ...options,
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + syncCfg.token, Accept: 'application/vnd.github+json' }
+        });
+        if (res.status === 404 && !options.method) return null;
+        if (!res.ok) {
+          const err = new Error('GitHub ' + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        return res.json();
+      }
+
+      function toBase64(text) {
+        const bytes = new TextEncoder().encode(text);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return btoa(bin);
+      }
+      function fromBase64(b64) {
+        const bin = atob(b64.replace(/\s/g, ''));
+        return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+      }
+
+      async function fetchRemote() {
+        const file = await gh('/contents/' + DATA_FILE);
+        if (!file) return null;
+        // 超過 1MB 的檔案要改用 blob API 讀取
+        const content = file.content || (await gh('/git/blobs/' + file.sha)).content;
+        return { sha: file.sha, data: JSON.parse(fromBase64(content)) };
+      }
+
+      function mergeData(remote, local) {
+        const logs = { ...(remote.logs || {}) };
+        Object.entries(local.logs || {}).forEach(([date, mine]) => {
+          const theirs = logs[date];
+          if (!theirs) { logs[date] = mine; return; }
+          const byId = new Map();
+          [...(theirs.exercises || []), ...(mine.exercises || [])].forEach(e => byId.set(e.id, e));
+          logs[date] = {
+            bodyParts: Array.from(new Set([...(theirs.bodyParts || []), ...(mine.bodyParts || [])])),
+            exercises: Array.from(byId.values()),
+            durationSec: Math.max(theirs.durationSec || 0, mine.durationSec || 0)
+          };
+        });
+        const tpl = new Map();
+        [...(remote.templates || []), ...(local.templates || [])].forEach(t => tpl.set(t.id, t));
+        return { ...local, logs, defaults: { ...remote.defaults, ...local.defaults }, templates: Array.from(tpl.values()) };
+      }
+
+      function refreshAll() {
+        syncGlobalUnitButtons();
+        syncAutoRestButton();
+        const active = document.querySelector('.nav-tab.tab-active');
+        switchTab(active ? active.dataset.tab : 'workout');
+      }
+
+      async function syncNow() {
+        if (!syncCfg || syncing) return;
+        syncing = true;
+        clearTimeout(pushTimer);
+        try {
+          setSyncStatus('同步中…');
+          const startRev = rev;
+          const remote = await fetchRemote();
+          if (!dirty) {
+            if (rev === startRev && remote && remote.sha !== baseSha) {
+              applyData(remote.data);
+              baseSha = remote.sha;
+              maybeAutoFillToday();
+              refreshAll();
+            }
+          } else {
+            // 遠端被別的裝置改過才合併，否則直接覆蓋（保留刪除動作）
+            if (remote && remote.sha !== baseSha) {
+              applyData(mergeData(remote.data, state));
+              refreshAll();
+            }
+            const sentRev = rev;
+            const body = { message: 'Update workout data', content: toBase64(JSON.stringify(state, null, 2)) };
+            if (remote) body.sha = remote.sha;
+            const out = await gh('/contents/' + DATA_FILE, { method: 'PUT', body: JSON.stringify(body) });
+            baseSha = out.content.sha;
+            if (rev === sentRev) {
+              dirty = false;
+              localStorage.removeItem(PENDING_KEY);
+              localStorage.removeItem(STORAGE_KEY);
+            } else {
+              writeJSON(PENDING_KEY, { baseSha, data: state });
+              pushTimer = setTimeout(syncNow, 5000);
+            }
+          }
+          setSyncStatus(dirty ? '尚未上傳' : '已同步');
+        } catch (e) {
+          const auth = e.status === 401 || e.status === 403;
+          setSyncStatus(auth ? 'Token 無效或權限不足' : '同步失敗，稍後重試');
+          pushTimer = setTimeout(syncNow, 30000);
+        } finally {
+          syncing = false;
+        }
+      }
+
+      async function connectSync() {
+        const repo = document.getElementById('input-sync-repo').value.trim();
+        const token = document.getElementById('input-sync-token').value.trim();
+        if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) {
+          showToast('請填入「帳號/repo名稱」與 Token', 'error');
+          return;
+        }
+        const previous = syncCfg;
+        syncCfg = { repo, token };
+        try {
+          const info = await gh('');
+          if (!info) throw new Error('找不到 repo，或 Token 沒有權限');
+          if (!info.private) throw new Error('請使用 private repo，避免紀錄公開');
+        } catch (e) {
+          syncCfg = previous;
+          showToast('連接失敗：' + e.message, 'error');
+          return;
+        }
+        writeJSON(SYNC_KEY, syncCfg);
+        document.getElementById('input-sync-token').value = '';
+        baseSha = null;
+        saveState(false);
+        await syncNow();
+        showToast(dirty ? '已連接，但尚未上傳成功' : '已連接，紀錄已存到 GitHub', dirty ? 'error' : 'success');
+      }
+
+      function disconnectSync() {
+        if (!syncCfg) return;
+        clearTimeout(pushTimer);
+        syncCfg = null;
+        localStorage.removeItem(SYNC_KEY);
+        localStorage.removeItem(PENDING_KEY);
+        saveState();
+        setSyncStatus('');
+        showToast('已中斷同步，目前紀錄改存本機');
+      }
+
+      function showToast(msg, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors = type === 'error'
+          ? 'bg-rose-900/95 border-rose-500/50 text-rose-100'
+          : 'bg-zinc-800/95 border-orange-500/50 text-orange-100';
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl flex items-center justify-center text-center transition-all duration-300 ${colors}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 300);
+        }, 2600);
+      }
+
+      function getHistoricalMaxWeightKg(exName, excludeDate) {
+        let maxKg = 0;
+        let hasHistory = false;
+        Object.keys(state.logs).forEach(d => {
+          if (d >= excludeDate) return;
+          const log = state.logs[d];
+          if (!log || !log.exercises) return;
+          log.exercises.forEach(e => {
+            if (e.name !== exName) return;
+            hasHistory = true;
+            const factor = e.unit === 'lb' ? 0.453592 : 1;
+            (e.setRows || []).forEach(r => {
+              if (r.type === 'warmup') return;
+              const wKg = (Number(r.weight) || 0) * factor;
+              if (wKg > maxKg) maxKg = wKg;
+            });
+          });
+        });
+        return { hasHistory, maxKg };
+      }
+
+      function getLastSessionOverloadInfo(exName, excludeDate) {
+        const prevDates = Object.keys(state.logs)
+          .filter(d => d < excludeDate && state.logs[d] && state.logs[d].exercises && state.logs[d].exercises.some(e => e.name === exName))
+          .sort()
+          .reverse();
+        if (prevDates.length === 0) return { shouldSuggest: false };
+        const lastLog = state.logs[prevDates[0]];
+        const lastEx = lastLog.exercises.find(e => e.name === exName);
+        if (!lastEx || !lastEx.setRows) return { shouldSuggest: false };
+        const workingRows = lastEx.setRows.filter(r => r.type !== 'warmup');
+        if (workingRows.length === 0) return { shouldSuggest: false };
+        const allDone = workingRows.every(r => r.done);
+        return { shouldSuggest: allDone, lastDate: prevDates[0] };
+      }
+
+      function cloneExercisesFromSource(sourceExercises) {
+        return sourceExercises.map(ex => {
+          const def = state.defaults[ex.name];
+          const baseRows = (def && Array.isArray(def.setRows) && def.setRows.length > 0)
+            ? def.setRows
+            : (ex.setRows || []);
+          return {
+            id: uid(),
+            name: ex.name,
+            bodyPart: normalizeBodyPart(ex.bodyPart),
+            unit: (def && def.unit) ? def.unit : (ex.unit === 'lb' ? 'lb' : state.unit),
+            note: (def && def.note !== undefined) ? def.note : (ex.note || ''),
+            setRows: baseRows.map(r => ({
+              type: SET_TYPES.includes(r.type) ? r.type : 'normal',
+              weight: Number(r.weight) || 0,
+              reps: Math.max(1, Number(r.reps) || 1),
+              targetWeight: Number(r.weight) || 0,
+              targetReps: Math.max(1, Number(r.reps) || 1),
+              done: false
+            })),
+            completed: false
+          };
+        });
+      }
+
+      function maybeAutoFillToday() {
+        const today = getTodayStr();
+        if (currentDate !== today) return;
+        const todayLog = state.logs[today];
+        if (todayLog && (todayLog.exercises.length > 0 || todayLog.bodyParts.length > 0)) return;
+
+        const prevDates = Object.keys(state.logs)
+          .filter(d => d < today && state.logs[d] && state.logs[d].exercises && state.logs[d].exercises.length > 0)
+          .sort()
+          .reverse();
+
+        if (prevDates.length === 0) return;
+
+        const lastDate = prevDates[0];
+        const lastLog = state.logs[lastDate];
+
+        state.logs[today] = {
+          bodyParts: [...(lastLog.bodyParts || [])],
+          exercises: cloneExercisesFromSource(lastLog.exercises)
+        };
+        saveState();
+
+        const banner = document.getElementById('autofill-banner');
+        const bannerText = document.getElementById('autofill-banner-text');
+        bannerText.textContent = `已自動帶入 ${lastDate} 的課表與每一組的預設重量／次數，請在訓練時逐組勾選檢視是否達標！`;
+        banner.classList.remove('hidden');
+      }
+
+      function ensureDayLog(dateStr) {
+        if (!state.logs[dateStr]) {
+          state.logs[dateStr] = { bodyParts: [], exercises: [] };
+        }
+        return state.logs[dateStr];
+      }
+
+      function updateExerciseDefault(ex) {
+        state.defaults[ex.name] = {
+          name: ex.name,
+          bodyPart: normalizeBodyPart(ex.bodyPart),
+          unit: ex.unit === 'lb' ? 'lb' : 'kg',
+          note: ex.note || '',
+          setRows: ex.setRows.map(r => ({
+            type: SET_TYPES.includes(r.type) ? r.type : 'normal',
+            weight: Number(r.weight) || 0,
+            reps: Math.max(1, Number(r.reps) || 1)
+          })),
+          updatedAt: currentDate
+        };
+      }
+
+      function loadSessionByBodyPart(partId) {
+        const dates = Object.keys(state.logs)
+          .filter(d => d !== currentDate && state.logs[d] && state.logs[d].exercises.some(e => e.bodyPart === partId))
+          .sort()
+          .reverse();
+
+        if (dates.length === 0) return false;
+        const sourceDate = dates[0];
+        const matching = state.logs[sourceDate].exercises.filter(e => e.bodyPart === partId);
+        const dayLog = ensureDayLog(currentDate);
+        const existingNames = new Set(dayLog.exercises.map(e => e.name));
+
+        const toAdd = matching.filter(ex => !existingNames.has(ex.name));
+        if (toAdd.length > 0) {
+          dayLog.exercises.push(...cloneExercisesFromSource(toAdd));
+          if (!dayLog.bodyParts.includes(partId)) dayLog.bodyParts.push(partId);
+          saveState();
+          const partLabel = BODY_PARTS.find(p => p.id === partId)?.label || '';
+          showToast(`已帶入 ${sourceDate} 的「${partLabel}」課表（${toAdd.length} 個動作）`);
+          return true;
+        }
+        return false;
+      }
+
+      function loadLastSessionAll() {
+        const prevDates = Object.keys(state.logs)
+          .filter(d => d !== currentDate && state.logs[d] && state.logs[d].exercises.length > 0)
+          .sort()
+          .reverse();
+
+        if (prevDates.length === 0) {
+          showToast('目前還沒有過去的訓練紀錄可帶入', 'error');
+          return;
+        }
+        const sourceDate = prevDates[0];
+        const sourceLog = state.logs[sourceDate];
+        const dayLog = ensureDayLog(currentDate);
+        const existingNames = new Set(dayLog.exercises.map(e => e.name));
+
+        const toAdd = sourceLog.exercises.filter(ex => !existingNames.has(ex.name));
+        if (toAdd.length > 0) {
+          dayLog.exercises.push(...cloneExercisesFromSource(toAdd));
+          toAdd.forEach(ex => {
+            if (!dayLog.bodyParts.includes(ex.bodyPart)) {
+              dayLog.bodyParts.push(ex.bodyPart);
+            }
+          });
+          saveState();
+          renderWorkoutView();
+          showToast(`已帶入 ${sourceDate} 的 ${toAdd.length} 個動作與逐組數值`);
+        } else {
+          showToast('今日清單已包含上次所有動作');
+        }
+      }
+
+      // Stopwatch & Timer Functions
+      function formatDurationHMS(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function renderStopwatch() {
+        const disp = document.getElementById('stopwatch-display');
+        const btn = document.getElementById('btn-sw-toggle');
+        if (!disp || !btn) return;
+        disp.textContent = formatDurationHMS(swSeconds);
+        if (swRunning) {
+          btn.innerHTML = `<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>暫停</span>`;
+          btn.className = 'px-3 h-8 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs flex items-center gap-1 transition';
+        } else {
+          btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>${swSeconds > 0 ? '繼續' : '開始訓練'}</span>`;
+          btn.className = 'px-3 h-8 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 font-bold text-xs flex items-center gap-1 transition';
+        }
+        lucide.createIcons();
+      }
+
+      // 用實際時間計算，切到背景或鎖屏後回來不會跑掉
+      function tickStopwatch() {
+        if (!swRunning) return;
+        swSeconds = Math.floor((Date.now() - swStartAt) / 1000);
+        ensureDayLog(swDate).durationSec = swSeconds;
+        document.getElementById('stopwatch-display').textContent = formatDurationHMS(swSeconds);
+      }
+
+      function startStopwatch() {
+        if (swInterval) clearInterval(swInterval);
+        swRunning = true;
+        swDate = currentDate;
+        swStartAt = Date.now() - swSeconds * 1000;
+        renderStopwatch();
+        swInterval = setInterval(() => {
+          tickStopwatch();
+          if (swSeconds % 5 === 0) saveState(false);
+        }, 1000);
+      }
+
+      function pauseStopwatch() {
+        if (swInterval) {
+          clearInterval(swInterval);
+          swInterval = null;
+        }
+        if (swRunning) {
+          tickStopwatch();
+          saveState();
+        }
+        swRunning = false;
+        renderStopwatch();
+      }
+
+      function resetStopwatch() {
+        pauseStopwatch();
+        swSeconds = 0;
+        if (state.logs[currentDate]) {
+          state.logs[currentDate].durationSec = 0;
+          saveState();
+        }
+        renderStopwatch();
+      }
+
+      function syncStopwatchWithDate() {
+        if (swRunning) pauseStopwatch();
+        const log = state.logs[currentDate];
+        swSeconds = (log && Number(log.durationSec)) ? Number(log.durationSec) : 0;
+        renderStopwatch();
+      }
+
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function playBeep() {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) audioCtx = new AudioContext();
+          }
+          if (audioCtx) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            [0, 0.22, 0.44].forEach(offset => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(880, now + offset);
+              gain.gain.setValueAtTime(0.2, now + offset);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start(now + offset);
+              osc.stop(now + offset + 0.17);
+            });
+          }
+        } catch (e) {}
+      }
+
+      function syncAutoRestButton() {
+        const btn = document.getElementById('btn-autorest-toggle');
+        if (!btn) return;
+        if (state.autoRestTimer) {
+          btn.textContent = '勾選自動計時：開';
+          btn.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-orange-500/15 border-orange-500/40 text-orange-300';
+        } else {
+          btn.textContent = '勾選自動計時：關';
+          btn.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-zinc-800 border-zinc-700 text-zinc-400';
+        }
+      }
+
+      function renderTimer() {
+        const display = document.getElementById('timer-display');
+        const progress = document.getElementById('timer-progress');
+        const status = document.getElementById('timer-status-text');
+        const toggleBtn = document.getElementById('btn-timer-toggle');
+        const card = document.getElementById('timer-card');
+
+        display.textContent = formatTime(timerRemaining);
+        const pct = timerTotal > 0 ? Math.max(0, Math.min(100, (timerRemaining / timerTotal) * 100)) : 0;
+        progress.style.width = `${pct}%`;
+
+        if (timerRunning) {
+          card.classList.add('timer-running', 'border-orange-500/50');
+          status.textContent = '休息倒數中...';
+          status.className = 'text-xs text-orange-400 font-medium';
+          toggleBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>暫停</span>`;
+          toggleBtn.className = 'px-4 h-9 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition';
+        } else {
+          card.classList.remove('timer-running', 'border-orange-500/50');
+          status.textContent = timerRemaining === 0 ? '休息結束！' : '準備就緒';
+          status.className = timerRemaining === 0 ? 'text-xs text-rose-400 font-bold' : 'text-xs text-zinc-400';
+          toggleBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>開始</span>`;
+          toggleBtn.className = 'px-4 h-9 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm flex items-center gap-1.5 transition';
+        }
+        lucide.createIcons();
+      }
+
+      function startTimer(overrideSeconds = null) {
+        if (overrideSeconds !== null) {
+          timerTotal = overrideSeconds;
+          timerRemaining = overrideSeconds;
+        }
+        if (timerRemaining <= 0) {
+          timerRemaining = timerTotal;
+        }
+        if (timerInterval) clearInterval(timerInterval);
+        timerRunning = true;
+        timerEndAt = Date.now() + timerRemaining * 1000;
+        renderTimer();
+        timerInterval = setInterval(tickTimer, 250);
+      }
+
+      function tickTimer() {
+        if (!timerRunning) return;
+        const left = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+        if (left !== timerRemaining) {
+          timerRemaining = left;
+          renderTimer();
+        }
+        if (left > 0) return;
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timerRunning = false;
+        renderTimer();
+        playBeep();
+        if (navigator.vibrate) {
+          try { navigator.vibrate([200, 100, 200]); } catch (e) {}
+        }
+        showToast('組間休息結束，準備下一組！');
+      }
+
+      function pauseTimer() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        if (timerRunning) {
+          timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+        }
+        timerRunning = false;
+        renderTimer();
+      }
+
+      function resetTimer() {
+        pauseTimer();
+        timerRemaining = timerTotal;
+        renderTimer();
+      }
+
+      // Render Functions
+      function renderDayBodyParts() {
+        const container = document.getElementById('day-bodyparts');
+        const dayLog = state.logs[currentDate] || { bodyParts: [], exercises: [] };
+        container.innerHTML = '';
+
+        BODY_PARTS.forEach(part => {
+          const active = dayLog.bodyParts.includes(part.id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = active
+            ? `flex-1 min-w-[29%] px-3 py-2 rounded-xl border text-center transition ${PART_BADGE_CLASSES[part.id]}`
+            : 'flex-1 min-w-[29%] px-3 py-2 rounded-xl bg-zinc-800/80 text-zinc-400 border border-zinc-700/70 hover:text-zinc-200 text-center transition';
+          btn.innerHTML = `
+            <div class="text-sm font-bold leading-tight">${part.label}</div>
+            <div class="text-[10px] opacity-75 mt-0.5">${part.sub}</div>
+          `;
+          btn.addEventListener('click', () => {
+            const log = ensureDayLog(currentDate);
+            const idx = log.bodyParts.indexOf(part.id);
+            if (idx >= 0) {
+              log.bodyParts.splice(idx, 1);
+            } else {
+              log.bodyParts.push(part.id);
+              if (!log.exercises.some(e => e.bodyPart === part.id)) {
+                loadSessionByBodyPart(part.id);
+              }
+            }
+            saveState();
+            renderWorkoutView();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderWorkoutList() {
+        const listEl = document.getElementById('workout-list');
+        const dayLog = state.logs[currentDate] || { bodyParts: [], exercises: [] };
+        const exercises = dayLog.exercises || [];
+
+        const totalEx = exercises.length;
+        const doneEx = exercises.filter(e => e.completed).length;
+        const pct = totalEx > 0 ? Math.round((doneEx / totalEx) * 100) : 0;
+        const totalVol = exercises.reduce((sum, e) => {
+          const exUnit = e.unit === 'lb' ? 'lb' : 'kg';
+          const exSum = (e.setRows || []).reduce((s2, r) => {
+            return r.done ? s2 + (Number(r.weight) || 0) * (Number(r.reps) || 0) : s2;
+          }, 0);
+          if (exUnit === state.unit) return sum + exSum;
+          return sum + (state.unit === 'kg' ? exSum * 0.453592 : exSum * 2.20462);
+        }, 0);
+
+        document.getElementById('daily-completion-text').textContent = `${doneEx} / ${totalEx} 動作 (${pct}%)`;
+        document.getElementById('daily-completion-bar').style.width = `${pct}%`;
+        document.getElementById('daily-volume-text').textContent = `${Math.round(totalVol).toLocaleString()} ${state.unit}`;
+
+        if (exercises.length === 0) {
+          listEl.innerHTML = `
+            <div class="rounded-2xl bg-zinc-900/70 border border-dashed border-zinc-800 p-6 text-center space-y-3">
+              <div class="w-11 h-11 rounded-2xl bg-zinc-800 text-zinc-400 flex items-center justify-center mx-auto">
+                <i data-lucide="clipboard-plus" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-zinc-200">這天還沒有紀錄任何動作</p>
+                <p class="text-xs text-zinc-400 mt-1">點選上方「推 / 拉 / 腿 / 核心 / 有氧」或「新增動作」開始紀錄，每組重量與次數都能獨立填寫並記憶。</p>
+              </div>
+            </div>
+          `;
+          lucide.createIcons();
+          return;
+        }
+
+        listEl.innerHTML = '';
+        exercises.forEach(ex => {
+          const partObj = BODY_PARTS.find(p => p.id === ex.bodyPart) || BODY_PARTS[0];
+          const badgeCls = PART_BADGE_CLASSES[partObj.id] || PART_BADGE_CLASSES.push;
+          const setRows = ex.setRows || [];
+          const doneSetsCount = setRows.filter(r => r.done).length;
+          const exUnit = ex.unit === 'lb' ? 'lb' : 'kg';
+
+          // Check PR & 1RM & Progressive Overload
+          const { hasHistory, maxKg } = getHistoricalMaxWeightKg(ex.name, currentDate);
+          const factor = exUnit === 'lb' ? 0.453592 : 1;
+          const workingRows = setRows.filter(r => r.type !== 'warmup');
+          const todayMaxKg = Math.max(0, ...workingRows.map(r => (Number(r.weight) || 0) * factor));
+          const isNewPR = hasHistory && todayMaxKg > maxKg + 0.01 && workingRows.some(r => r.done);
+          const est1RM = getExercise1RM(setRows);
+          const overloadInfo = getLastSessionOverloadInfo(ex.name, currentDate);
+          const stepInc = exUnit === 'lb' ? 5 : 2.5;
+          const overloadApplied = workingRows.some(r => r.targetWeight !== undefined && Number(r.weight) > Number(r.targetWeight));
+
+          const card = document.createElement('div');
+          card.className = ex.completed
+            ? 'rounded-2xl bg-zinc-900/90 border border-orange-500/45 p-4 space-y-3 transition'
+            : 'rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-3 transition';
+
+          let workingCounter = 0;
+          const rowsHtml = setRows.map((row, idx) => {
+            const rType = row.type || 'normal';
+            if (rType === 'normal' || rType === 'drop' || rType === 'failure') workingCounter++;
+            let typeLabel = `第${workingCounter}組`;
+            let typeCls = row.done ? 'text-orange-300 bg-orange-500/15 border-orange-500/40' : 'text-zinc-300 bg-zinc-900 border-zinc-700';
+            if (rType === 'warmup') {
+              typeLabel = 'W 熱身';
+              typeCls = 'text-sky-300 bg-sky-500/15 border-sky-500/40';
+            } else if (rType === 'drop') {
+              typeLabel = 'D 遞減';
+              typeCls = 'text-violet-300 bg-violet-500/15 border-violet-500/40';
+            } else if (rType === 'failure') {
+              typeLabel = 'F 力竭';
+              typeCls = 'text-rose-300 bg-rose-500/15 border-rose-500/40';
+            }
+
+            const targetHint = (row.targetWeight !== undefined && row.targetReps !== undefined)
+              ? `<span class="text-[10px] text-zinc-500 truncate">上次 ${row.targetWeight}${exUnit}×${row.targetReps}</span>`
+              : '';
+            const beatTarget = row.targetWeight !== undefined && Number(row.weight) > Number(row.targetWeight)
+              ? `<span class="text-[10px] text-orange-400 font-bold">+${(Number(row.weight) - Number(row.targetWeight)).toFixed(1).replace(/\.0$/, '')}${exUnit}↑</span>`
+              : '';
+
+            return `
+              <div class="grid grid-cols-[54px_1fr_1fr_auto] items-center gap-1.5 p-2 rounded-xl border transition ${
+                row.done
+                  ? 'bg-orange-500/10 border-orange-500/35'
+                  : 'bg-zinc-800/60 border-zinc-700/60'
+              }">
+                <div class="flex flex-col gap-0.5">
+                  <button type="button" data-action="cycle-type" data-id="${ex.id}" data-idx="${idx}" title="點擊切換組別類型（正式/熱身/遞減/力竭）"
+                    class="px-1.5 py-0.5 rounded-md border text-[10px] font-bold text-center transition ${typeCls}">
+                    ${typeLabel}
+                  </button>
+                  ${beatTarget || targetHint}
+                </div>
+                <div class="bg-zinc-900/80 rounded-lg px-1 py-1 border border-zinc-700/60 flex items-center gap-0.5">
+                  <input type="number" step="0.5" min="0" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" value="${row.weight}"
+                    class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
+                  <span class="text-[10px] text-zinc-400 shrink-0">${exUnit}</span>
+                  <div class="flex flex-col shrink-0 ml-0.5">
+                    <button type="button" data-action="step-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" data-dir="1" class="w-5 h-3.5 rounded-t bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center">▲</button>
+                    <button type="button" data-action="step-row" data-id="${ex.id}" data-idx="${idx}" data-field="weight" data-dir="-1" class="w-5 h-3.5 rounded-b bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center border-t border-zinc-700">▼</button>
+                  </div>
+                </div>
+                <div class="bg-zinc-900/80 rounded-lg px-1 py-1 border border-zinc-700/60 flex items-center gap-0.5">
+                  <input type="number" min="1" max="100" data-action="edit-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" value="${row.reps}"
+                    class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
+                  <span class="text-[10px] text-zinc-400 shrink-0">下</span>
+                  <div class="flex flex-col shrink-0 ml-0.5">
+                    <button type="button" data-action="step-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" data-dir="1" class="w-5 h-3.5 rounded-t bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center">▲</button>
+                    <button type="button" data-action="step-row" data-id="${ex.id}" data-idx="${idx}" data-field="reps" data-dir="-1" class="w-5 h-3.5 rounded-b bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center border-t border-zinc-700">▼</button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-action="toggle-row" data-id="${ex.id}" data-idx="${idx}" title="勾選完成此組"
+                    class="w-8 h-8 rounded-lg flex items-center justify-center border font-bold text-xs transition ${
+                      row.done
+                        ? 'bg-orange-500 border-orange-400 text-zinc-950'
+                        : 'bg-zinc-800 border-zinc-600 text-zinc-400 hover:border-orange-500/60'
+                    }">
+                    ${row.done ? '✓' : ''}
+                  </button>
+                  ${setRows.length > 1 ? `
+                    <button type="button" data-action="remove-row" data-id="${ex.id}" data-idx="${idx}" title="刪除此組"
+                      class="w-7 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-rose-400 transition">
+                      <i data-lucide="minus-circle" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] px-2.5 py-0.5 rounded-lg border font-bold ${badgeCls}">${partObj.label}</span>
+                <h3 class="text-base font-bold text-white ${ex.completed ? 'line-through decoration-orange-500/60 text-zinc-300' : ''}">${escapeHtml(ex.name)}</h3>
+                <button type="button" data-action="toggle-ex-unit" data-id="${ex.id}" title="切換公斤/英磅" class="text-[11px] px-2 py-0.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 font-bold transition">${exUnit === 'kg' ? '公斤 kg' : '英磅 lb'}</button>
+                ${isNewPR ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 font-extrabold">🏆 PR 新紀錄</span>' : ''}
+                <span class="text-xs text-zinc-400">(${doneSetsCount}/${setRows.length} 組)</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="toggle-complete" data-id="${ex.id}"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 border transition ${
+                    ex.completed
+                      ? 'bg-orange-500 text-zinc-950 border-orange-400'
+                      : 'bg-zinc-800 text-zinc-300 border-zinc-700 hover:border-orange-500/50'
+                  }">
+                  <i data-lucide="${ex.completed ? 'check-circle-2' : 'circle'}" class="w-3.5 h-3.5"></i>
+                  <span>${ex.completed ? '已達標' : '全部完成'}</span>
+                </button>
+                <button type="button" data-action="delete-ex" data-id="${ex.id}" title="刪除動作"
+                  class="p-1.5 rounded-xl bg-zinc-800/80 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- 1RM & Progressive Overload Banner -->
+            <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+              <span class="px-2 py-0.5 rounded-md bg-zinc-800/90 border border-zinc-700/80 text-zinc-300 font-semibold">
+                估算 1RM：<strong class="text-amber-400">${est1RM > 0 ? est1RM + ' ' + exUnit : '-'}</strong>
+              </span>
+              ${overloadInfo.shouldSuggest && !overloadApplied ? `
+                <button type="button" data-action="apply-overload" data-id="${ex.id}" class="px-2 py-0.5 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 font-semibold flex items-center gap-1 transition">
+                  <span>💡 上次全達標，一鍵 +${stepInc}${exUnit}</span>
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Machine / Setup Note -->
+            <div class="flex items-center gap-2 bg-zinc-950/60 border border-zinc-800/80 rounded-xl px-2.5 py-1.5">
+              <i data-lucide="sticky-note" class="w-3.5 h-3.5 text-zinc-500 shrink-0"></i>
+              <input type="text" data-action="edit-note" data-id="${ex.id}" value="${escapeHtml(ex.note || '')}" placeholder="動作筆記（例如：座椅第4格、握距）— 自動記憶"
+                class="w-full bg-transparent text-xs text-zinc-300 placeholder-zinc-600 focus:outline-none" />
+            </div>
+
+            <!-- Sequential Set Rows (Top to Bottom) -->
+            <div class="space-y-1.5">
+              ${rowsHtml}
+            </div>
+
+            <!-- Card Footer Actions -->
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <button type="button" data-action="add-row" data-id="${ex.id}" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center gap-1 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5 text-orange-400"></i>
+                <span>新增第 ${setRows.length + 1} 組</span>
+              </button>
+              <button type="button" data-action="rest-timer" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-orange-400 text-xs font-semibold flex items-center gap-1 transition">
+                <i data-lucide="timer" class="w-3.5 h-3.5"></i>
+                <span>開始休息計時</span>
+              </button>
+            </div>
+          `;
+          listEl.appendChild(card);
+        });
+
+        lucide.createIcons();
+      }
+
+      function renderWorkoutView() {
+        document.getElementById('date-picker').value = currentDate;
+        if (!swRunning) {
+          const log = state.logs[currentDate];
+          swSeconds = (log && Number(log.durationSec)) ? Number(log.durationSec) : 0;
+          renderStopwatch();
+        }
+        renderDayBodyParts();
+        renderWorkoutList();
+      }
+
+      function renderProgressView() {
+        const selectEl = document.getElementById('progress-ex-select');
+        const namesSet = new Set(Object.keys(state.defaults));
+        Object.values(state.logs).forEach(log => {
+          (log.exercises || []).forEach(e => namesSet.add(e.name));
+        });
+        const allNames = Array.from(namesSet);
+
+        const prevVal = selectEl.value;
+        selectEl.innerHTML = '';
+        if (allNames.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '尚無動作資料';
+          selectEl.appendChild(opt);
+        } else {
+          allNames.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            selectEl.appendChild(opt);
+          });
+          if (prevVal && allNames.includes(prevVal)) {
+            selectEl.value = prevVal;
+          }
+        }
+        drawProgressChart(selectEl.value);
+      }
+
+      function drawProgressChart(exName) {
+        const canvas = document.getElementById('progress-chart');
+        const emptyHint = document.getElementById('progress-empty-hint');
+        const prWeightEl = document.getElementById('pr-max-weight');
+        const pr1RmEl = document.getElementById('pr-max-1rm');
+        const prVolEl = document.getElementById('pr-max-volume');
+        const prCountEl = document.getElementById('pr-session-count');
+
+        if (progressChartInstance) {
+          progressChartInstance.destroy();
+          progressChartInstance = null;
+        }
+
+        if (!exName) {
+          emptyHint.classList.remove('hidden');
+          prWeightEl.textContent = '-';
+          pr1RmEl.textContent = '-';
+          prVolEl.textContent = '-';
+          prCountEl.textContent = '0 天';
+          return;
+        }
+
+        const dates = Object.keys(state.logs).sort();
+        const labels = [];
+        const maxWeights = [];
+        const max1Rms = [];
+        const volumes = [];
+
+        dates.forEach(d => {
+          const log = state.logs[d];
+          if (!log || !log.exercises) return;
+          const matches = log.exercises.filter(e => e.name === exName);
+          if (matches.length === 0) return;
+
+          let dayMaxW = 0;
+          let dayMax1Rm = 0;
+          let dayVol = 0;
+          matches.forEach(ex => {
+            const exUnit = ex.unit === 'lb' ? 'lb' : 'kg';
+            const factor = exUnit === state.unit ? 1 : (state.unit === 'kg' ? 0.453592 : 2.20462);
+            (ex.setRows || []).forEach(r => {
+              const wConv = (Number(r.weight) || 0) * factor;
+              dayVol += wConv * (Number(r.reps) || 0);
+              if (r.type === 'warmup') return;
+              if (wConv > dayMaxW) dayMaxW = wConv;
+              const est = calcEpley1RM(wConv, r.reps);
+              if (est > dayMax1Rm) dayMax1Rm = est;
+            });
+          });
+
+          labels.push(d.slice(5));
+          maxWeights.push(Math.round(dayMaxW * 10) / 10);
+          max1Rms.push(Math.round(dayMax1Rm * 10) / 10);
+          volumes.push(Math.round(dayVol));
+        });
+
+        if (labels.length === 0) {
+          emptyHint.classList.remove('hidden');
+          prWeightEl.textContent = '-';
+          pr1RmEl.textContent = '-';
+          prVolEl.textContent = '-';
+          prCountEl.textContent = '0 天';
+          return;
+        }
+
+        emptyHint.classList.add('hidden');
+        const bestW = Math.max(...maxWeights);
+        const best1Rm = Math.max(...max1Rms);
+        const bestV = Math.max(...volumes);
+        prWeightEl.textContent = `${bestW} ${state.unit}`;
+        pr1RmEl.textContent = `${best1Rm} ${state.unit}`;
+        prVolEl.textContent = `${bestV.toLocaleString()} ${state.unit}`;
+        prCountEl.textContent = `${labels.length} 天`;
+
+        if (typeof Chart === 'undefined') return;
+        progressChartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: `最高重量 (${state.unit})`,
+                data: maxWeights,
+                borderColor: '#f97316',
+                backgroundColor: 'rgba(249, 115, 22, 0.18)',
+                tension: 0.3,
+                fill: true,
+                yAxisID: 'y'
+              },
+              {
+                label: `總訓練量 (${state.unit})`,
+                data: volumes,
+                borderColor: '#38bdf8',
+                backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                tension: 0.3,
+                borderDash: [4, 4],
+                yAxisID: 'y1'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                labels: { color: '#d4d4d8', font: { size: 11 } }
+              }
+            },
+            scales: {
+              x: { ticks: { color: '#a1a1aa', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+              y: {
+                type: 'linear',
+                position: 'left',
+                ticks: { color: '#fb923c', font: { size: 10 } },
+                grid: { color: 'rgba(255,255,255,0.06)' }
+              },
+              y1: {
+                type: 'linear',
+                position: 'right',
+                ticks: { color: '#38bdf8', font: { size: 10 } },
+                grid: { drawOnChartArea: false }
+              }
+            }
+          }
+        });
+      }
+
+      function renderHistoryView() {
+        const container = document.getElementById('history-list');
+        const dates = Object.keys(state.logs)
+          .filter(d => state.logs[d] && (state.logs[d].exercises.length > 0 || state.logs[d].bodyParts.length > 0))
+          .sort()
+          .reverse();
+
+        if (dates.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-2xl bg-zinc-900 border border-dashed border-zinc-800 p-8 text-center text-zinc-400 text-sm">
+              尚無歷史訓練紀錄，完成今日訓練後就會顯示在這裡。
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = '';
+        dates.forEach(dateStr => {
+          const log = state.logs[dateStr];
+          const total = log.exercises.length;
+          const done = log.exercises.filter(e => e.completed).length;
+          const durText = log.durationSec ? `・耗時 ${formatDurationHMS(log.durationSec)}` : '';
+          const partsHtml = (log.bodyParts || []).map(pid => {
+            const p = BODY_PARTS.find(b => b.id === pid);
+            if (!p) return '';
+            return `<span class="text-[11px] px-2 py-0.5 rounded-lg border ${PART_BADGE_CLASSES[p.id]}">${p.label}</span>`;
+          }).join('');
+
+          const exSummary = log.exercises.map(e => {
+            const u = e.unit === 'lb' ? 'lb' : 'kg';
+            const rowsText = (e.setRows || []).map((r, i) => `第${i + 1}組 ${r.weight}${u}×${r.reps}`).join('、');
+            const noteLine = e.note ? `<div class="text-[10px] text-zinc-500">備註：${escapeHtml(e.note)}</div>` : '';
+            return `<div class="py-1.5 border-b border-zinc-800/60 last:border-0 space-y-0.5">
+              <div class="text-xs font-semibold ${e.completed ? 'text-zinc-200' : 'text-zinc-400'}">${e.completed ? '✓' : '○'} ${escapeHtml(e.name)}</div>
+              <div class="text-[11px] text-zinc-400 tabular-nums">${rowsText}</div>
+              ${noteLine}
+            </div>`;
+          }).join('');
+
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-2.5';
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-bold text-white">${dateStr}</span>
+                ${partsHtml}
+              </div>
+              <button type="button" data-jump-date="${dateStr}" class="text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-orange-400 font-semibold transition">
+                開啟檢視
+              </button>
+            </div>
+            <div class="text-xs text-zinc-400">達成率：<span class="text-orange-400 font-bold">${done} / ${total} 動作</span>${durText}</div>
+            <div class="pt-1">${exSummary}</div>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      function renderMemoryView() {
+        const filterBar = document.getElementById('memory-filter-bar');
+        const listEl = document.getElementById('memory-list');
+        const allDefs = Object.values(state.defaults);
+        document.getElementById('memory-count-badge').textContent = `${allDefs.length} 個動作`;
+
+        filterBar.innerHTML = '';
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = memoryFilter === 'all'
+          ? 'px-3 py-1 rounded-xl text-xs font-bold bg-orange-500 text-zinc-950'
+          : 'px-3 py-1 rounded-xl text-xs font-medium bg-zinc-800 text-zinc-400';
+        allBtn.textContent = '全部';
+        allBtn.addEventListener('click', () => { memoryFilter = 'all'; renderMemoryView(); });
+        filterBar.appendChild(allBtn);
+
+        BODY_PARTS.forEach(part => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = memoryFilter === part.id
+            ? 'px-3 py-1 rounded-xl text-xs font-bold bg-orange-500 text-zinc-950'
+            : 'px-3 py-1 rounded-xl text-xs font-medium bg-zinc-800 text-zinc-400';
+          btn.textContent = part.label;
+          btn.addEventListener('click', () => { memoryFilter = part.id; renderMemoryView(); });
+          filterBar.appendChild(btn);
+        });
+
+        const filtered = allDefs.filter(d => memoryFilter === 'all' || d.bodyPart === memoryFilter);
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="rounded-2xl bg-zinc-900 border border-dashed border-zinc-800 p-8 text-center text-zinc-400 text-sm">
+              目前尚未記憶任何動作數值。新增並填寫訓練動作後會自動儲存於此。
+            </div>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = '';
+        filtered.forEach(def => {
+          const partObj = BODY_PARTS.find(p => p.id === def.bodyPart) || BODY_PARTS[0];
+          const u = def.unit === 'lb' ? 'lb' : 'kg';
+          const rowsSummary = (def.setRows || []).map((r, i) => `第${i + 1}組 ${r.weight}${u}×${r.reps}下`).join('・');
+          const noteHtml = def.note ? `<div class="text-[11px] text-zinc-400">筆記：${escapeHtml(def.note)}</div>` : '';
+          const item = document.createElement('div');
+          item.className = 'rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5 flex items-start justify-between gap-3';
+          item.innerHTML = `
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] px-2 py-0.5 rounded-lg border ${PART_BADGE_CLASSES[partObj.id]}">${partObj.label}</span>
+                <span class="text-sm font-bold text-white">${escapeHtml(def.name)}</span>
+              </div>
+              <div class="text-xs text-orange-400 font-medium leading-relaxed">${rowsSummary}</div>
+              ${noteHtml}
+              <div class="text-[11px] text-zinc-500">更新於 ${def.updatedAt || '-'}</div>
+            </div>
+            <button type="button" data-delete-default="${escapeHtml(def.name)}" class="p-2 rounded-xl bg-zinc-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition shrink-0">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          `;
+          listEl.appendChild(item);
+        });
+        lucide.createIcons();
+      }
+
+      function renderTemplateList() {
+        const container = document.getElementById('template-list');
+        if (!state.templates || state.templates.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-xl bg-zinc-800/40 border border-dashed border-zinc-700 p-4 text-center text-xs text-zinc-400">
+              尚未儲存任何模板。先建立好今日訓練動作，再於上方輸入名稱即可存成固定課表！
+            </div>
+          `;
+          return;
+        }
+        container.innerHTML = '';
+        state.templates.forEach(tpl => {
+          const exNames = (tpl.exercises || []).map(e => e.name).join('、');
+          const item = document.createElement('div');
+          item.className = 'rounded-xl bg-zinc-800/70 border border-zinc-700/80 p-3 flex items-center justify-between gap-2';
+          item.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-sm font-bold text-white truncate">${escapeHtml(tpl.name)}</div>
+              <div class="text-[11px] text-zinc-400 truncate mt-0.5">${(tpl.exercises || []).length} 個動作：${escapeHtml(exNames)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-apply-tpl="${tpl.id}" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold transition">套用</button>
+              <button type="button" data-del-tpl="${tpl.id}" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          `;
+          container.appendChild(item);
+        });
+        lucide.createIcons();
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Modal Helpers
+      function renderModalBodyParts() {
+        const container = document.getElementById('modal-bodypart-chips');
+        container.innerHTML = '';
+        BODY_PARTS.forEach(p => {
+          const active = modalBodyPart === p.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = active
+            ? `flex-1 min-w-[29%] px-2.5 py-2 rounded-xl text-xs font-bold border text-center ${PART_BADGE_CLASSES[p.id]}`
+            : 'flex-1 min-w-[29%] px-2.5 py-2 rounded-xl text-xs font-medium bg-zinc-800 text-zinc-400 border border-zinc-700 text-center';
+          btn.textContent = `${p.label}（${p.sub}）`;
+          btn.addEventListener('click', () => {
+            modalBodyPart = p.id;
+            renderModalBodyParts();
+            renderModalPresets();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderModalPresets() {
+        const container = document.getElementById('modal-exercise-presets');
+        container.innerHTML = '';
+        const list = PRESET_EXERCISES[modalBodyPart] || [];
+        list.forEach(name => {
+          const hasMemory = Boolean(state.defaults[name]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-2.5 py-1.5 rounded-xl text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 flex items-center gap-1 transition';
+          btn.innerHTML = `<span>${escapeHtml(name)}</span>${hasMemory ? '<span class="w-1.5 h-1.5 rounded-full bg-orange-400"></span>' : ''}`;
+          btn.addEventListener('click', () => {
+            document.getElementById('input-ex-name').value = name;
+            applyMemoryToModalInputs(name);
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderModalSetsList() {
+        const container = document.getElementById('modal-sets-list');
+        container.innerHTML = '';
+        modalSetRows.forEach((row, idx) => {
+          const rType = row.type || 'normal';
+          const lbl = rType === 'warmup' ? 'W 熱身' : (rType === 'drop' ? 'D 遞減' : (rType === 'failure' ? 'F 力竭' : `第${idx + 1}組`));
+          const rowEl = document.createElement('div');
+          rowEl.className = 'grid grid-cols-[54px_1fr_1fr_auto] items-center gap-1.5 p-2 rounded-xl bg-zinc-800/70 border border-zinc-700/70';
+          rowEl.innerHTML = `
+            <button type="button" data-modal-type="${idx}" class="px-1.5 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300 text-center">${lbl}</button>
+            <div class="bg-zinc-900 rounded-lg px-1.5 py-1 border border-zinc-700 flex items-center gap-0.5">
+              <input type="number" step="0.5" min="0" data-modal-idx="${idx}" data-modal-field="weight" value="${row.weight}"
+                class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
+              <span class="text-[10px] text-zinc-400 shrink-0">${modalUnit}</span>
+              <div class="flex flex-col shrink-0 ml-0.5">
+                <button type="button" data-modal-step="${idx}" data-modal-field="weight" data-dir="1" class="w-5 h-3.5 rounded-t bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center">▲</button>
+                <button type="button" data-modal-step="${idx}" data-modal-field="weight" data-dir="-1" class="w-5 h-3.5 rounded-b bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center border-t border-zinc-700">▼</button>
+              </div>
+            </div>
+            <div class="bg-zinc-900 rounded-lg px-1.5 py-1 border border-zinc-700 flex items-center gap-0.5">
+              <input type="number" min="1" max="100" data-modal-idx="${idx}" data-modal-field="reps" value="${row.reps}"
+                class="w-full min-w-0 bg-transparent text-sm font-bold text-white text-center focus:outline-none" />
+              <span class="text-[10px] text-zinc-400 shrink-0">下</span>
+              <div class="flex flex-col shrink-0 ml-0.5">
+                <button type="button" data-modal-step="${idx}" data-modal-field="reps" data-dir="1" class="w-5 h-3.5 rounded-t bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center">▲</button>
+                <button type="button" data-modal-step="${idx}" data-modal-field="reps" data-dir="-1" class="w-5 h-3.5 rounded-b bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[9px] leading-none flex items-center justify-center border-t border-zinc-700">▼</button>
+              </div>
+            </div>
+            ${modalSetRows.length > 1 ? `
+              <button type="button" data-modal-remove="${idx}" class="p-1.5 text-zinc-400 hover:text-rose-400 transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            ` : '<div class="w-7"></div>'}
+          `;
+          container.appendChild(rowEl);
+        });
+        lucide.createIcons();
+      }
+
+      function applyMemoryToModalInputs(name) {
+        const trimmed = name.trim();
+        const hint = document.getElementById('modal-memory-hint');
+        const hintText = document.getElementById('modal-memory-hint-text');
+        const def = state.defaults[trimmed];
+        if (def && Array.isArray(def.setRows) && def.setRows.length > 0) {
+          modalUnit = def.unit === 'lb' ? 'lb' : 'kg';
+          syncModalUnitButtons();
+          modalSetRows = def.setRows.map(r => ({ type: r.type || 'normal', weight: r.weight, reps: r.reps }));
+          document.getElementById('input-ex-note').value = def.note || '';
+          renderModalSetsList();
+          hintText.textContent = `已從記憶帶入上次 ${def.setRows.length} 組的重量（${modalUnit}）、次數與筆記`;
+          hint.classList.remove('hidden');
+        } else {
+          hint.classList.add('hidden');
+        }
+      }
+
+      function syncGlobalUnitButtons() {
+        const kgBtn = document.getElementById('btn-unit-kg');
+        const lbBtn = document.getElementById('btn-unit-lb');
+        if (!kgBtn || !lbBtn) return;
+        kgBtn.className = state.unit === 'kg'
+          ? 'px-2.5 py-1 rounded-lg bg-orange-500 text-zinc-950 transition'
+          : 'px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition';
+        lbBtn.className = state.unit === 'lb'
+          ? 'px-2.5 py-1 rounded-lg bg-orange-500 text-zinc-950 transition'
+          : 'px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition';
+      }
+
+      function syncModalUnitButtons() {
+        const kgBtn = document.getElementById('btn-modal-unit-kg');
+        const lbBtn = document.getElementById('btn-modal-unit-lb');
+        if (!kgBtn || !lbBtn) return;
+        kgBtn.className = modalUnit === 'kg'
+          ? 'px-2 py-0.5 rounded-md bg-orange-500 text-zinc-950 transition'
+          : 'px-2 py-0.5 rounded-md text-zinc-400 hover:text-white transition';
+        lbBtn.className = modalUnit === 'lb'
+          ? 'px-2 py-0.5 rounded-md bg-orange-500 text-zinc-950 transition'
+          : 'px-2 py-0.5 rounded-md text-zinc-400 hover:text-white transition';
+      }
+
+      function openAddModal() {
+        document.getElementById('input-ex-name').value = '';
+        document.getElementById('input-ex-note').value = '';
+        document.getElementById('modal-memory-hint').classList.add('hidden');
+        modalUnit = state.unit;
+        syncModalUnitButtons();
+        modalSetRows = [
+          { weight: modalUnit === 'lb' ? 45 : 20, reps: 10 },
+          { weight: modalUnit === 'lb' ? 45 : 20, reps: 10 },
+          { weight: modalUnit === 'lb' ? 45 : 20, reps: 10 }
+        ];
+        renderModalBodyParts();
+        renderModalPresets();
+        renderModalSetsList();
+        document.getElementById('add-modal').classList.remove('hidden');
+        lucide.createIcons();
+      }
+
+      function closeAddModal() {
+        document.getElementById('add-modal').classList.add('hidden');
+      }
+
+      function switchTab(tabName) {
+        ['workout', 'progress', 'history', 'memory'].forEach(t => {
+          document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+        });
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const isMatch = btn.dataset.tab === tabName;
+          btn.classList.toggle('tab-active', isMatch);
+          btn.classList.toggle('text-zinc-400', !isMatch);
+        });
+        if (tabName === 'workout') renderWorkoutView();
+        if (tabName === 'progress') renderProgressView();
+        if (tabName === 'history') renderHistoryView();
+        if (tabName === 'memory') renderMemoryView();
+      }
+
+      // Event Listeners
+      function bindEvents() {
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.getElementById('btn-unit-kg').addEventListener('click', () => {
+          state.unit = 'kg';
+          saveState();
+          syncGlobalUnitButtons();
+          renderWorkoutList();
+          showToast('預設重量單位已切換為 公斤 (kg)');
+        });
+        document.getElementById('btn-unit-lb').addEventListener('click', () => {
+          state.unit = 'lb';
+          saveState();
+          syncGlobalUnitButtons();
+          renderWorkoutList();
+          showToast('預設重量單位已切換為 英磅 (lb)');
+        });
+        document.getElementById('btn-modal-unit-kg').addEventListener('click', () => {
+          modalUnit = 'kg';
+          syncModalUnitButtons();
+          renderModalSetsList();
+        });
+        document.getElementById('btn-modal-unit-lb').addEventListener('click', () => {
+          modalUnit = 'lb';
+          syncModalUnitButtons();
+          renderModalSetsList();
+        });
+
+        document.getElementById('btn-autorest-toggle').addEventListener('click', () => {
+          state.autoRestTimer = !state.autoRestTimer;
+          saveState();
+          syncAutoRestButton();
+          showToast(state.autoRestTimer ? '已開啟：完成組別自動倒數休息' : '已關閉自動倒數休息');
+        });
+
+        const soundBtn = document.getElementById('btn-sound-toggle');
+        soundBtn.addEventListener('click', () => {
+          state.soundEnabled = !state.soundEnabled;
+          saveState();
+          soundBtn.innerHTML = `<i data-lucide="${state.soundEnabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>`;
+          lucide.createIcons();
+          showToast(state.soundEnabled ? '已開啟計時提示音' : '已靜音計時提示音');
+        });
+
+        document.getElementById('btn-sw-toggle').addEventListener('click', () => {
+          if (swRunning) pauseStopwatch();
+          else startStopwatch();
+        });
+        document.getElementById('btn-sw-reset').addEventListener('click', resetStopwatch);
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sec = Number(btn.dataset.preset);
+            document.querySelectorAll('.preset-btn').forEach(b => {
+              b.className = 'preset-btn px-2 py-1 text-xs rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition';
+            });
+            btn.className = 'preset-btn px-2 py-1 text-xs rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 font-semibold transition';
+            pauseTimer();
+            timerTotal = sec;
+            timerRemaining = sec;
+            renderTimer();
+          });
+        });
+
+        document.getElementById('btn-timer-minus').addEventListener('click', () => {
+          timerRemaining = Math.max(0, timerRemaining - 15);
+          if (timerRunning) timerEndAt = Date.now() + timerRemaining * 1000;
+          if (!timerRunning && timerRemaining > 0) timerTotal = Math.max(timerTotal, timerRemaining);
+          renderTimer();
+        });
+
+        document.getElementById('btn-timer-plus').addEventListener('click', () => {
+          timerRemaining += 15;
+          if (timerRunning) timerEndAt = Date.now() + timerRemaining * 1000;
+          if (timerRemaining > timerTotal) timerTotal = timerRemaining;
+          renderTimer();
+        });
+
+        document.getElementById('btn-timer-toggle').addEventListener('click', () => {
+          if (timerRunning) pauseTimer();
+          else startTimer();
+        });
+
+        document.getElementById('btn-timer-reset').addEventListener('click', resetTimer);
+
+        document.getElementById('date-picker').addEventListener('change', (e) => {
+          if (e.target.value) {
+            currentDate = e.target.value;
+            syncStopwatchWithDate();
+            renderWorkoutView();
+          }
+        });
+        document.getElementById('btn-prev-day').addEventListener('click', () => {
+          currentDate = shiftDateStr(currentDate, -1);
+          syncStopwatchWithDate();
+          renderWorkoutView();
+        });
+        document.getElementById('btn-next-day').addEventListener('click', () => {
+          currentDate = shiftDateStr(currentDate, 1);
+          syncStopwatchWithDate();
+          renderWorkoutView();
+        });
+        document.getElementById('btn-today').addEventListener('click', () => {
+          currentDate = getTodayStr();
+          maybeAutoFillToday();
+          syncStopwatchWithDate();
+          renderWorkoutView();
+        });
+
+        document.getElementById('btn-dismiss-banner').addEventListener('click', () => {
+          document.getElementById('autofill-banner').classList.add('hidden');
+        });
+
+        document.getElementById('btn-load-last-session').addEventListener('click', loadLastSessionAll);
+        document.getElementById('btn-open-add-modal').addEventListener('click', openAddModal);
+        document.getElementById('btn-close-add-modal').addEventListener('click', closeAddModal);
+
+        document.getElementById('input-ex-name').addEventListener('input', (e) => {
+          applyMemoryToModalInputs(e.target.value);
+        });
+
+        document.getElementById('btn-modal-add-set').addEventListener('click', () => {
+          const last = modalSetRows[modalSetRows.length - 1] || { weight: 20, reps: 10 };
+          modalSetRows.push({ weight: last.weight, reps: last.reps });
+          renderModalSetsList();
+        });
+
+        const modalSetsList = document.getElementById('modal-sets-list');
+        modalSetsList.addEventListener('change', (e) => {
+          const inp = e.target.closest('input[data-modal-idx]');
+          if (!inp) return;
+          const idx = Number(inp.dataset.modalIdx);
+          const field = inp.dataset.modalField;
+          const val = Number(inp.value);
+          const clean = field === 'weight'
+            ? Math.max(0, isNaN(val) ? 0 : val)
+            : Math.max(1, isNaN(val) ? 1 : Math.round(val));
+          modalSetRows[idx][field] = clean;
+          if (idx === 0) {
+            for (let i = 1; i < modalSetRows.length; i++) {
+              modalSetRows[i][field] = clean;
+            }
+          }
+          renderModalSetsList();
+        });
+        modalSetsList.addEventListener('click', (e) => {
+          const stepBtn = e.target.closest('button[data-modal-step]');
+          if (stepBtn) {
+            const idx = Number(stepBtn.dataset.modalStep);
+            const field = stepBtn.dataset.modalField;
+            const dir = Number(stepBtn.dataset.dir);
+            const stepAmt = field === 'weight' ? (modalUnit === 'lb' ? 5 : 2.5) : 1;
+            const cur = Number(modalSetRows[idx][field]) || 0;
+            const nextVal = field === 'weight'
+              ? Math.max(0, Math.round((cur + dir * stepAmt) * 10) / 10)
+              : Math.max(1, Math.round(cur + dir * stepAmt));
+            modalSetRows[idx][field] = nextVal;
+            if (idx === 0) {
+              for (let i = 1; i < modalSetRows.length; i++) {
+                modalSetRows[i][field] = nextVal;
+              }
+            }
+            renderModalSetsList();
+            return;
+          }
+          const typeBtn = e.target.closest('button[data-modal-type]');
+          if (typeBtn) {
+            const idx = Number(typeBtn.dataset.modalType);
+            modalSetRows[idx].type = nextSetType(modalSetRows[idx].type);
+            renderModalSetsList();
+            return;
+          }
+          const btn = e.target.closest('button[data-modal-remove]');
+          if (!btn || modalSetRows.length <= 1) return;
+          const idx = Number(btn.dataset.modalRemove);
+          modalSetRows.splice(idx, 1);
+          renderModalSetsList();
+        });
+
+        document.getElementById('btn-submit-exercise').addEventListener('click', () => {
+          const name = document.getElementById('input-ex-name').value.trim();
+          const note = document.getElementById('input-ex-note').value.trim();
+          if (!name) {
+            showToast('請輸入或選擇動作名稱', 'error');
+            return;
+          }
+
+          const dayLog = ensureDayLog(currentDate);
+          const prevDef = state.defaults[name];
+          const newEx = {
+            id: uid(),
+            name,
+            bodyPart: modalBodyPart,
+            unit: modalUnit,
+            note,
+            setRows: modalSetRows.map((r, idx) => {
+              const prevRow = prevDef && prevDef.setRows && prevDef.setRows[idx];
+              return {
+                type: SET_TYPES.includes(r.type) ? r.type : 'normal',
+                weight: Number(r.weight) || 0,
+                reps: Math.max(1, Number(r.reps) || 1),
+                targetWeight: prevRow ? Number(prevRow.weight) : (Number(r.weight) || 0),
+                targetReps: prevRow ? Number(prevRow.reps) : Math.max(1, Number(r.reps) || 1),
+                done: false
+              };
+            }),
+            completed: false
+          };
+
+          dayLog.exercises.push(newEx);
+          if (!dayLog.bodyParts.includes(modalBodyPart)) {
+            dayLog.bodyParts.push(modalBodyPart);
+          }
+          updateExerciseDefault(newEx);
+          saveState();
+          closeAddModal();
+          renderWorkoutView();
+          showToast(`已新增「${name}」（${newEx.setRows.length} 組）並記住數值`);
+        });
+
+        // Delegated events on workout list
+        const workoutList = document.getElementById('workout-list');
+        workoutList.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+          const id = btn.dataset.id;
+          const dayLog = ensureDayLog(currentDate);
+          const ex = dayLog.exercises.find(item => item.id === id);
+
+          if (action === 'rest-timer') {
+            startTimer(timerTotal);
+            return;
+          }
+          if (!ex) return;
+
+          if (action === 'cycle-type') {
+            const idx = Number(btn.dataset.idx);
+            if (ex.setRows[idx]) {
+              ex.setRows[idx].type = nextSetType(ex.setRows[idx].type);
+              updateExerciseDefault(ex);
+              saveState();
+              renderWorkoutList();
+            }
+          } else if (action === 'apply-overload') {
+            const exUnit = ex.unit === 'lb' ? 'lb' : 'kg';
+            const inc = exUnit === 'lb' ? 5 : 2.5;
+            ex.setRows.forEach(r => {
+              if (r.type !== 'warmup') {
+                r.weight = Math.round(((Number(r.weight) || 0) + inc) * 10) / 10;
+              }
+            });
+            updateExerciseDefault(ex);
+            saveState();
+            renderWorkoutList();
+            showToast(`已將「${ex.name}」正式組重量提升 +${inc}${exUnit}！`);
+          } else if (action === 'toggle-ex-unit') {
+            ex.unit = ex.unit === 'lb' ? 'kg' : 'lb';
+            updateExerciseDefault(ex);
+            saveState();
+            renderWorkoutList();
+            showToast(`「${ex.name}」單位已切換為 ${ex.unit === 'kg' ? '公斤 (kg)' : '英磅 (lb)'}`);
+          } else if (action === 'toggle-complete') {
+            const nextState = !ex.completed;
+            ex.completed = nextState;
+            ex.setRows.forEach(r => { r.done = nextState; });
+            saveState();
+            renderWorkoutList();
+          } else if (action === 'step-row') {
+            const idx = Number(btn.dataset.idx);
+            const field = btn.dataset.field;
+            const dir = Number(btn.dataset.dir);
+            if (!ex.setRows[idx]) return;
+            const exUnit = ex.unit === 'lb' ? 'lb' : 'kg';
+            const stepAmt = field === 'weight' ? (exUnit === 'lb' ? 5 : 2.5) : 1;
+            const cur = Number(ex.setRows[idx][field]) || 0;
+            const nextVal = field === 'weight'
+              ? Math.max(0, Math.round((cur + dir * stepAmt) * 10) / 10)
+              : Math.max(1, Math.round(cur + dir * stepAmt));
+            ex.setRows[idx][field] = nextVal;
+            if (idx === 0) {
+              for (let i = 1; i < ex.setRows.length; i++) {
+                ex.setRows[i][field] = nextVal;
+              }
+            }
+            updateExerciseDefault(ex);
+            saveState();
+            renderWorkoutList();
+          } else if (action === 'toggle-row') {
+            const idx = Number(btn.dataset.idx);
+            if (ex.setRows[idx]) {
+              const becameDone = !ex.setRows[idx].done;
+              ex.setRows[idx].done = becameDone;
+              ex.completed = ex.setRows.every(r => r.done);
+              saveState();
+              renderWorkoutList();
+              if (becameDone && state.autoRestTimer) {
+                startTimer(timerTotal);
+              }
+            }
+          } else if (action === 'add-row') {
+            const last = ex.setRows[ex.setRows.length - 1] || { weight: 20, reps: 10 };
+            ex.setRows.push({
+              weight: last.weight,
+              reps: last.reps,
+              targetWeight: last.weight,
+              targetReps: last.reps,
+              done: false
+            });
+            ex.completed = false;
+            updateExerciseDefault(ex);
+            saveState();
+            renderWorkoutList();
+          } else if (action === 'remove-row') {
+            const idx = Number(btn.dataset.idx);
+            if (ex.setRows.length > 1) {
+              ex.setRows.splice(idx, 1);
+              ex.completed = ex.setRows.every(r => r.done);
+              updateExerciseDefault(ex);
+              saveState();
+              renderWorkoutList();
+            }
+          } else if (action === 'delete-ex') {
+            dayLog.exercises = dayLog.exercises.filter(item => item.id !== id);
+            saveState();
+            renderWorkoutView();
+            showToast('已刪除該動作');
+          }
+        });
+
+        workoutList.addEventListener('change', (e) => {
+          const noteInput = e.target.closest('input[data-action="edit-note"]');
+          if (noteInput) {
+            const id = noteInput.dataset.id;
+            const dayLog = ensureDayLog(currentDate);
+            const ex = dayLog.exercises.find(item => item.id === id);
+            if (!ex) return;
+            ex.note = noteInput.value.trim();
+            updateExerciseDefault(ex);
+            saveState();
+            return;
+          }
+
+          const input = e.target.closest('input[data-action="edit-row"]');
+          if (!input) return;
+          const id = input.dataset.id;
+          const idx = Number(input.dataset.idx);
+          const field = input.dataset.field;
+          const dayLog = ensureDayLog(currentDate);
+          const ex = dayLog.exercises.find(item => item.id === id);
+          if (!ex || !ex.setRows[idx]) return;
+
+          let val = Number(input.value);
+          if (field === 'weight') val = Math.max(0, isNaN(val) ? 0 : val);
+          else val = Math.max(1, isNaN(val) ? 1 : Math.round(val));
+
+          ex.setRows[idx][field] = val;
+          if (idx === 0) {
+            for (let i = 1; i < ex.setRows.length; i++) {
+              ex.setRows[i][field] = val;
+            }
+          }
+          updateExerciseDefault(ex);
+          saveState();
+          renderWorkoutList();
+        });
+
+        // Progress Chart selector
+        document.getElementById('progress-ex-select').addEventListener('change', (e) => {
+          drawProgressChart(e.target.value);
+        });
+
+        // Templates Modal
+        document.getElementById('btn-open-template-modal').addEventListener('click', () => {
+          document.getElementById('input-template-name').value = '';
+          renderTemplateList();
+          document.getElementById('template-modal').classList.remove('hidden');
+          lucide.createIcons();
+        });
+        document.getElementById('btn-close-template-modal').addEventListener('click', () => {
+          document.getElementById('template-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-save-template').addEventListener('click', () => {
+          const name = document.getElementById('input-template-name').value.trim();
+          const dayLog = state.logs[currentDate];
+          if (!name) {
+            showToast('請輸入模板名稱', 'error');
+            return;
+          }
+          if (!dayLog || !dayLog.exercises || dayLog.exercises.length === 0) {
+            showToast('今日尚無訓練動作可儲存', 'error');
+            return;
+          }
+          state.templates.unshift({
+            id: 'tpl_' + Date.now().toString(36),
+            name,
+            bodyParts: [...(dayLog.bodyParts || [])],
+            exercises: dayLog.exercises.map(e => ({
+              name: e.name,
+              bodyPart: e.bodyPart,
+              unit: e.unit,
+              note: e.note || '',
+              setRows: e.setRows.map(r => ({ weight: r.weight, reps: r.reps }))
+            }))
+          });
+          saveState();
+          document.getElementById('input-template-name').value = '';
+          renderTemplateList();
+          showToast(`已儲存模板「${name}」`);
+        });
+
+        document.getElementById('template-list').addEventListener('click', (e) => {
+          const applyBtn = e.target.closest('button[data-apply-tpl]');
+          if (applyBtn) {
+            const tpl = state.templates.find(t => t.id === applyBtn.dataset.applyTpl);
+            if (!tpl) return;
+            const dayLog = ensureDayLog(currentDate);
+            const existingNames = new Set(dayLog.exercises.map(ex => ex.name));
+            const toAdd = (tpl.exercises || []).filter(ex => !existingNames.has(ex.name));
+            if (toAdd.length > 0) {
+              dayLog.exercises.push(...cloneExercisesFromSource(toAdd));
+              (tpl.bodyParts || []).forEach(p => {
+                if (!dayLog.bodyParts.includes(p)) dayLog.bodyParts.push(p);
+              });
+              saveState();
+              renderWorkoutView();
+              document.getElementById('template-modal').classList.add('hidden');
+              showToast(`已套用模板「${tpl.name}」（${toAdd.length} 個動作）`);
+            } else {
+              showToast('今日清單已包含此模板所有動作');
+            }
+            return;
+          }
+          const delBtn = e.target.closest('button[data-del-tpl]');
+          if (delBtn) {
+            state.templates = state.templates.filter(t => t.id !== delBtn.dataset.delTpl);
+            saveState();
+            renderTemplateList();
+            showToast('已刪除模板');
+          }
+        });
+
+        document.getElementById('history-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-jump-date]');
+          if (!btn) return;
+          currentDate = btn.dataset.jumpDate;
+          syncStopwatchWithDate();
+          switchTab('workout');
+        });
+
+        document.getElementById('memory-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-delete-default]');
+          if (!btn) return;
+          const name = btn.dataset.deleteDefault;
+          delete state.defaults[name];
+          saveState();
+          renderMemoryView();
+          showToast(`已移除「${name}」的記憶預設`);
+        });
+
+        // Backup Modal
+        document.getElementById('btn-backup-modal').addEventListener('click', () => {
+          document.getElementById('clear-confirm-box').classList.add('hidden');
+          document.getElementById('backup-modal').classList.remove('hidden');
+          lucide.createIcons();
+        });
+        document.getElementById('btn-close-backup-modal').addEventListener('click', () => {
+          document.getElementById('backup-modal').classList.add('hidden');
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `fitmemory-backup-${getTodayStr()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('已匯出備份檔');
+        });
+
+        document.getElementById('input-import-json').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              if (parsed && typeof parsed === 'object' && parsed.logs && parsed.defaults) {
+                state.logs = parsed.logs;
+                state.defaults = parsed.defaults;
+                state.templates = Array.isArray(parsed.templates) ? parsed.templates : [];
+                saveState();
+                document.getElementById('backup-modal').classList.add('hidden');
+                renderWorkoutView();
+                showToast('備份還原成功！');
+              } else {
+                showToast('備份格式不正確', 'error');
+              }
+            } catch (err) {
+              showToast('無法讀取備份檔案', 'error');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('btn-clear-confirm-step').addEventListener('click', () => {
+          document.getElementById('clear-confirm-box').classList.remove('hidden');
+        });
+        document.getElementById('btn-clear-cancel').addEventListener('click', () => {
+          document.getElementById('clear-confirm-box').classList.add('hidden');
+        });
+        document.getElementById('btn-clear-execute').addEventListener('click', () => {
+          state.logs = {};
+          state.defaults = {};
+          state.templates = [];
+          saveState();
+          document.getElementById('backup-modal').classList.add('hidden');
+          document.getElementById('autofill-banner').classList.add('hidden');
+          renderWorkoutView();
+          showToast('已清除所有紀錄');
+        });
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          tickStopwatch();
+          tickTimer();
+          syncNow();
+        } else {
+          if (swRunning) {
+            tickStopwatch();
+            saveState();
+          }
+          if (dirty) syncNow();
+        }
+      });
+      window.addEventListener('online', syncNow);
+      document.getElementById('btn-sync-connect').addEventListener('click', connectSync);
+      document.getElementById('btn-sync-disconnect').addEventListener('click', disconnectSync);
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+
+      loadState();
+      maybeAutoFillToday();
+      bindEvents();
+      syncGlobalUnitButtons();
+      syncAutoRestButton();
+      renderTimer();
+      renderWorkoutView();
+      document.getElementById('input-sync-repo').value = syncCfg ? syncCfg.repo : '';
+      setSyncStatus('讀取中…');
+      syncNow();
+
+      const soundBtn = document.getElementById('btn-sound-toggle');
+      soundBtn.innerHTML = `<i data-lucide="${state.soundEnabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>`;
+      lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
